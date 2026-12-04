@@ -320,7 +320,7 @@ def create_app(db_path: Optional[str] = None) -> FastAPI:
 
     # ---- Pageview logging (for /analytics) ----
     _PAGEVIEW_SKIP_PREFIXES = ("/static", "/api", "/mcp", "/openapi", "/docs",
-                               "/redoc", "/favicon", "/robots", "/sitemap", "/llms",
+                               "/redoc", "/favicon", "/robots", "/sitemap", "/llms", "/indexnow",
                                "/ops")
 
     def _write_pageview(path: str, is_bot: bool, address: Optional[str] = None,
@@ -476,6 +476,17 @@ def create_app(db_path: Optional[str] = None) -> FastAPI:
         return PlainTextResponse("\n".join(lines) + "\n",
                                  headers={"Cache-Control": "public, max-age=3600"})
 
+    @app.get("/indexnow.txt", include_in_schema=False)
+    def indexnow_key():
+        # The IndexNow key (scraper/indexnow.py): proves to Bing and the other
+        # engines that the pages the nightly sync reports are ours.
+        from scraper import indexnow
+        conn = connect(db)
+        try:
+            return PlainTextResponse(indexnow.key(conn), headers={"Cache-Control": "public, max-age=3600"})
+        finally:
+            conn.close()
+
     @app.get("/llms.txt", include_in_schema=False)
     def llms_txt():
         body = f"""# Agentanbud
@@ -610,83 +621,103 @@ källas villkor gäller originalet; vi är en spegel som pekar vidare.
         return _xml("\n".join(parts))
 
     # ---- Pages ----
+    # The start page counts and groups all tenders (about a second on the
+    # server, December 2026) for figures that change only when the nightly
+    # sync lands or a post is published. It is rendered once per such change,
+    # per day (the "days left" in it), and at most every LANDING_TTL_S.
+    _landing = {"key": None, "html": None, "at": 0.0}
+    LANDING_TTL_S = 900
+
     @app.get("/", include_in_schema=False)
     def landing(request: Request):
         """Public landing page — first impression for new visitors."""
+        import time as _t
         conn = connect(db)
         try:
-            total = conn.execute("SELECT COUNT(*) FROM tenders").fetchone()[0]
-            open_count = conn.execute(
-                "SELECT COUNT(*) FROM tenders WHERE source_system != 'ted_awards' AND (deadline > ? OR (deadline IS NULL AND (source_system = 'lov' OR published_at IS NULL OR published_at >= date('now', '-60 days'))))",
-                (datetime.now().isoformat(timespec="seconds"),),
-            ).fetchone()[0]
-            sources = conn.execute(
-                "SELECT source_system, COUNT(*) AS n FROM tenders GROUP BY source_system"
-            ).fetchall()
-            regions = conn.execute(
-                "SELECT COUNT(DISTINCT region) AS n FROM tenders WHERE region IS NOT NULL AND region != ''"
-            ).fetchone()
-            region_count = regions["n"] if regions else 0
-            # Latest 6 open tenders with deadlines
-            rows = conn.execute(
-                """
-                SELECT id, source_system, title, authority, region, deadline,
-                       published_at, value, cpv_codes
-                FROM tenders
-                WHERE source_system != 'ted_awards' AND (deadline > ? OR (deadline IS NULL AND (source_system = 'lov' OR published_at IS NULL OR published_at >= date('now', '-60 days'))))
-                ORDER BY published_at DESC NULLS LAST, id DESC
-                LIMIT 6
-                """,
-                (datetime.now().isoformat(timespec="seconds"),),
-            ).fetchall()
-            recent = []
-            now = datetime.now()
-            for r in rows:
-                t = dict(r)
-                # parse cpv_codes
-                if t.get("cpv_codes"):
-                    try:
-                        t["cpv_codes"] = json.loads(t["cpv_codes"])
-                    except Exception:
-                        t["cpv_codes"] = []
-                # days_until
-                t["days_until"] = _parse_days_until(t.get("deadline"), now)
-                recent.append(t)
-            # Top 5 authorities for mini chart
-            top_auth = conn.execute(
-                "SELECT authority, COUNT(*) AS n FROM tenders "
-                "WHERE authority IS NOT NULL AND authority != '' "
-                "GROUP BY authority ORDER BY n DESC LIMIT 5"
-            ).fetchall()
-            max_n = top_auth[0]["n"] if top_auth else 1
-            top_authorities = [
-                {"authority": r["authority"], "n": r["n"], "pct": int(r["n"] / max_n * 100)}
-                for r in top_auth
-            ]
-
-            # Latest blog posts — fresh content on the landing page shows the
-            # site is alive and gives visitors (and crawlers) a route into /blogg.
-            post_rows = conn.execute(
-                "SELECT slug, title, summary, image_url, published_at FROM posts "
-                "WHERE status = 'published' "
-                "ORDER BY published_at DESC, id DESC LIMIT 3"  # id breaks same-second ties
-            ).fetchall()
-            latest_posts = [
-                {**dict(r), "date": (r["published_at"] or "")[:10]} for r in post_rows
-            ]
-
-            return HTMLResponse(render("landing.html",
-                total=total,
-                open_count=open_count,
-                source_count=len(sources),
-                region_count=region_count,
-                recent_tenders=recent,
-                top_authorities=top_authorities,
-                latest_posts=latest_posts,
-                request=request,
-            ))
+            key = (conn.execute("SELECT MAX(run_at) FROM sync_log WHERE status = 'ok'").fetchone()[0],
+                   tuple(conn.execute("SELECT COUNT(*), MAX(COALESCE(updated_at, published_at)) FROM posts "
+                                      "WHERE status = 'published'").fetchone()),
+                   datetime.now(timezone.utc).strftime("%Y-%m-%d"))
+            if (_landing["key"] == key and _landing["html"] is not None
+                    and _t.monotonic() - _landing["at"] < LANDING_TTL_S):
+                return HTMLResponse(_landing["html"])
+            html = _render_landing(conn, request)
+            _landing.update(key=key, html=html, at=_t.monotonic())
+            return HTMLResponse(html)
         finally:
             conn.close()
+
+    def _render_landing(conn, request: Request) -> str:
+        total = conn.execute("SELECT COUNT(*) FROM tenders").fetchone()[0]
+        open_count = conn.execute(
+            "SELECT COUNT(*) FROM tenders WHERE source_system != 'ted_awards' AND (deadline > ? OR (deadline IS NULL AND (source_system = 'lov' OR published_at IS NULL OR published_at >= date('now', '-60 days'))))",
+            (datetime.now().isoformat(timespec="seconds"),),
+        ).fetchone()[0]
+        sources = conn.execute(
+            "SELECT source_system, COUNT(*) AS n FROM tenders GROUP BY source_system"
+        ).fetchall()
+        regions = conn.execute(
+            "SELECT COUNT(DISTINCT region) AS n FROM tenders WHERE region IS NOT NULL AND region != ''"
+        ).fetchone()
+        region_count = regions["n"] if regions else 0
+        # Latest 6 open tenders with deadlines
+        rows = conn.execute(
+            """
+            SELECT id, source_system, title, authority, region, deadline,
+                   published_at, value, cpv_codes
+            FROM tenders
+            WHERE source_system != 'ted_awards' AND (deadline > ? OR (deadline IS NULL AND (source_system = 'lov' OR published_at IS NULL OR published_at >= date('now', '-60 days'))))
+            ORDER BY published_at DESC NULLS LAST, id DESC
+            LIMIT 6
+            """,
+            (datetime.now().isoformat(timespec="seconds"),),
+        ).fetchall()
+        recent = []
+        now = datetime.now()
+        for r in rows:
+            t = dict(r)
+            # parse cpv_codes
+            if t.get("cpv_codes"):
+                try:
+                    t["cpv_codes"] = json.loads(t["cpv_codes"])
+                except Exception:
+                    t["cpv_codes"] = []
+            # days_until
+            t["days_until"] = _parse_days_until(t.get("deadline"), now)
+            recent.append(t)
+        # Top 5 authorities for mini chart
+        top_auth = conn.execute(
+            "SELECT authority, COUNT(*) AS n FROM tenders "
+            "WHERE authority IS NOT NULL AND authority != '' "
+            "GROUP BY authority ORDER BY n DESC LIMIT 5"
+        ).fetchall()
+        max_n = top_auth[0]["n"] if top_auth else 1
+        top_authorities = [
+            {"authority": r["authority"], "n": r["n"], "pct": int(r["n"] / max_n * 100)}
+            for r in top_auth
+        ]
+
+        # Latest blog posts — fresh content on the landing page shows the
+        # site is alive and gives visitors (and crawlers) a route into /blogg.
+        post_rows = conn.execute(
+            "SELECT slug, title, summary, image_url, published_at FROM posts "
+            "WHERE status = 'published' "
+            "ORDER BY published_at DESC, id DESC LIMIT 3"  # id breaks same-second ties
+        ).fetchall()
+        latest_posts = [
+            {**dict(r), "date": (r["published_at"] or "")[:10]} for r in post_rows
+        ]
+
+        return render("landing.html",
+            total=total,
+            open_count=open_count,
+            source_count=len(sources),
+            region_count=region_count,
+            recent_tenders=recent,
+            top_authorities=top_authorities,
+            latest_posts=latest_posts,
+            request=request,
+        )
 
     @app.get("/dashboard", include_in_schema=False)
     def dashboard(request: Request):

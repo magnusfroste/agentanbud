@@ -18,7 +18,7 @@ import shlex
 import sys
 
 ENV_FILE = "/etc/agentanbud.env"
-PREFIXES = ("SCRAPE_", "LLM_", "TED_")
+PREFIXES = ("SCRAPE_", "LLM_", "TED_", "INDEXNOW_")
 NAMES = ("DB_PATH", "USER_AGENT", "LOG_LEVEL")
 
 

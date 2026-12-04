@@ -40,6 +40,8 @@ services:
       - SCRAPE_UHM_CONTRACTS=${SCRAPE_UHM_CONTRACTS:-true}
       - SCRAPE_UHM_NOTICES=${SCRAPE_UHM_NOTICES:-true}
       - SCRAPE_SYNONYMS=${SCRAPE_SYNONYMS:-true}
+      - SCRAPE_INDEXNOW=${SCRAPE_INDEXNOW:-true}
+      - INDEXNOW_KEY=${INDEXNOW_KEY:-}
       # Synonyms learned at night (scraper/synonyms.py): an OpenAI-compatible
       # API. Off unless all three are set. The key lives only in Easypanel.
       - LLM_BASE_URL=${LLM_BASE_URL:-}
