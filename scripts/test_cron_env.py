@@ -27,11 +27,13 @@ def check(label, ok, detail=""):
 
 env = {"LLM_BASE_URL": "https://llm.example.invalid/v1", "LLM_API_KEY": "abc'; rm -rf / #",
        "LLM_MODEL": "model name with spaces", "SCRAPE_TED": "false", "DB_PATH": "/data/application.db",
-       "TED_LOOKBACK_DAYS": "30", "HOME": "/root", "HOSTNAME": "abc123", "PATH": "/usr/bin",
+       "TED_LOOKBACK_DAYS": "30", "INDEXNOW_KEY": "abc123def456", "HOME": "/root", "HOSTNAME": "abc123", "PATH": "/usr/bin",
        "SECRET_OTHER": "not for cron"}
 path = tempfile.mktemp()
 n = cron_env.write(env, path)
-check("only the variables the jobs read", n == 6, str(n))
+check("only the variables the jobs read", n == 7, str(n))
+check("…including the IndexNow key, so cron and the site use the same one",
+      "INDEXNOW_KEY=abc123def456" in open(path).read())
 text = open(path).read()
 check("nothing else is written", "HOSTNAME" not in text and "SECRET_OTHER" not in text and "HOME" not in text)
 check("readable by its owner alone", stat.S_IMODE(os.stat(path).st_mode) == 0o600,
