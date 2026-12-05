@@ -307,6 +307,22 @@ def build_match(conn: sqlite3.Connection, query: str) -> Optional[str]:
     return build_match_scoped(conn, query)[0]
 
 
+_TENDER_REF = re.compile(r"^\s*#\s*(\d{1,9})\s*$")
+
+
+def tender_ref(conn, query: Optional[str]) -> Optional[int]:
+    """The tender a search names by its id, as the site shows it ("#700562"),
+    if there is one. On 27 November and 4 December someone searched for
+    '#700562' seven times and found nothing: the number shown on a tender's
+    page was not something search understood. Only with the '#': a bare
+    number is also a CPV code ('784615')."""
+    m = _TENDER_REF.match(query or "")
+    if not m:
+        return None
+    row = conn.execute("SELECT id FROM tenders WHERE id = ?", (int(m.group(1)),)).fetchone()
+    return row[0] if row else None
+
+
 def like_pattern(query: str) -> str:
     """The LIKE floor's pattern for a query, or one that matches nothing when
     the query is too short for a substring match to mean anything."""

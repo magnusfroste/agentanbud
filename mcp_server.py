@@ -1004,6 +1004,11 @@ async def _search_tenders_uncached(conn, args: dict) -> list[types.Content]:
     params: list = []
 
     raw_query = (args.get("query") or "").strip()
+    # "#700562", the number the site shows for a tender: answer with it.
+    from app.search import tender_ref
+    ref = tender_ref(conn, raw_query)
+    if ref:
+        return await _get_tender(conn, {"id": ref})
     query, place = split_place(raw_query)
     if place:
         where.append(place_sql())
