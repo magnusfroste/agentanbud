@@ -1099,6 +1099,16 @@ källas villkor gäller originalet; vi är en spegel som pekar vidare.
         page = max(1, page)
         conn = connect(db)
         try:
+            # "#700562", the number a tender's page shows: go to that tender.
+            from app.search import tender_ref
+            ref = tender_ref(conn, q)
+            if ref:
+                if not _looks_like_bot(request.headers.get("user-agent", "")):
+                    _log_usage_safe(conn, "browser", "search", query=q,
+                                    meta={"bot": 0, "results": 1, "results_all": 1, "ref": "id",
+                                          "v": visitors.visitor_id(conn, visitors.address_of(request.headers),
+                                                                   request.headers.get("user-agent"))})
+                return RedirectResponse(f"/tenders/{ref}", status_code=303)
             where = []
             args: list = []
             if source:
@@ -2135,8 +2145,14 @@ Detaljsidan återanvänds när listraden är oförändrad. ~3–4 min/körning."
             # Full-text when the index is usable, LIKE otherwise. `join_sql`
             # stays empty in the fallback so the rest of the query is unchanged.
             join_sql, order_sql = "", "ORDER BY published_at DESC NULLS LAST, id DESC"
-            match = build_match(conn, q) if q else None
-            if match:
+            from app.search import tender_ref
+            ref = tender_ref(conn, q)
+            match = build_match(conn, q) if q and not ref else None
+            if ref:
+                # "#700562": that tender, by its id.
+                where.append("tenders.id = ?")
+                args.append(ref)
+            elif match:
                 join_sql = f"LEFT JOIN ({match_subquery()}) m ON m.id = tenders.id"
                 order_sql = f"ORDER BY {rank_order_sql()}"
                 where.append(like_floor_sql())
