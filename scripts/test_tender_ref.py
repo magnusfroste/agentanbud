@@ -74,5 +74,27 @@ text = asyncio.run(mcp_server._search_tenders_uncached(conn, {"query": f"#{tid}"
 conn.close()
 check("search_tenders '#id' answers with the tender", "Parkeringsövervakning" in text, text[:200])
 
+print("\nReferences from other databases")
+conn = connect(DB)
+for sys_, sid, url in [("ted", "3341-2026", "https://ted.europa.eu/en/notice/-/detail/3341-2026"),
+                       ("mercell", "11227741", "https://app.mercell.com/tender/1341438007/utbildningssystem"),
+                       ("kommersannons", "73474", "https://www.kommersannons.se/elite/notice/NoticeOverview.aspx?ProcurementId=73474")]:
+    upsert_tender(conn, {"source_system": sys_, "source_id": sid, "tender_url": url, "title": f"Från {sys_}",
+                         "authority": "Region Halland", "cpv_codes": ["72000000"], "deadline": "2099-01-01",
+                         "published_at": "2026-11-01", "description": "", "value": None, "procedure": None,
+                         "contract_type": None, "document_type": None, "region": None, "raw_json": "{}"})
+conn.commit()
+ids = {r[0]: r[1] for r in conn.execute("SELECT source_system, id FROM tenders")}
+conn.close()
+for label, q, want in [("a TED publication number", "3341-2026", "ted"),
+                       ("a TED link", "https://ted.europa.eu/en/notice/-/detail/3341-2026/html", "ted"),
+                       ("a Mercell link, by the number in its address", "app.mercell.com/tender/1341438007/x", "mercell"),
+                       ("a KommersAnnons link", "https://www.kommersannons.se/elite/notice/NoticeOverview.aspx?ProcurementId=73474", "kommersannons")]:
+    r = c.get("/browse", params={"q": q}, headers=H, follow_redirects=False)
+    check(f"{label} goes to our copy", r.status_code == 303 and r.headers["location"] == f"/tenders/{ids[want]}",
+          f"{r.status_code} {r.headers.get('location')}")
+check("a reference we do not have is an ordinary search",
+      c.get("/browse", params={"q": "9999-2026"}, headers=H, follow_redirects=False).status_code == 200)
+
 print("\nOK" if not failures else f"\n{failures} FAILED")
 sys.exit(1 if failures else 0)

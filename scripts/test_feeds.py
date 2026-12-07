@@ -56,13 +56,20 @@ def add(title, authority="Göteborgs Stad", days=10, cpv="45331000", region="Vä
                          "contract_type": None, "document_type": None, "region": region, "raw_json": "{}"})
 
 
-add("Ventilation skola, etapp 1", published="2026-10-05")
+# Publication dates relative to today: a notice without a deadline is open
+# for 60 days after it is published, so fixed dates expired on 7 December.
+def ago(days):
+    return (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%d")
+
+
+add("Ventilation skola, etapp 1", published=ago(14))
 # Computed once: the check below compares it to the second, and computing it
 # again there failed whenever the clock passed a second in between.
 SPORTHALL = iso(20)
-add("Ventilation sporthall", published="2026-10-09", deadline=SPORTHALL)
+SPORTHALL_PUBLISHED = ago(10)
+add("Ventilation sporthall", published=SPORTHALL_PUBLISHED, deadline=SPORTHALL)
 add("Ventilation stängd", days=-3)
-add("Ventilation utan deadline", days=None, published="2026-10-07")
+add("Ventilation utan deadline", days=None, published=ago(12))
 add("Tilldelning ventilation", source="ted_awards")
 for i in range(4):
     add(f"IT-drift {i}", cpv="72000000", region="Stockholms län", authority="Region Stockholm")
@@ -80,7 +87,8 @@ check("öppna, nyaste först, utan stängda och tilldelningar",
       titles == ["Ventilation sporthall", "Ventilation utan deadline", "Ventilation skola, etapp 1"], str(titles))
 item = next(root.iter("item"))
 check("länk, guid och datum", item.findtext("link").endswith("/tenders/2") and item.findtext("guid") == item.findtext("link")
-      and item.findtext("pubDate").startswith("Fri, 09 Oct 2026"), item.findtext("pubDate"))
+      and item.findtext("pubDate").startswith(
+          datetime.strptime(SPORTHALL_PUBLISHED, "%Y-%m-%d").strftime("%a, %d %b %Y")), item.findtext("pubDate"))
 check("beskrivningen: köpare, sista dag, region — och HTML escapad", "Göteborgs Stad · Sista anbudsdag" in item.findtext("description")
       and "<b>fet</b> & mer" in item.findtext("description") and "&lt;b&gt;" in r.text)
 check("kanalens titel och länk", root.findtext("channel/title") == "Agentanbud: ventilation"

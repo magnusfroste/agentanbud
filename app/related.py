@@ -220,6 +220,7 @@ class _Snapshot:
             b = find(buyer)
             if b is None:
                 continue
+            b.setdefault("nat_names", set()).add(buyer)
             nat = b["nat"] or {"contracts": 0, "procurements": 0, "first": first, "last": last,
                                "sme": 0, "sized": 0}
             nat["contracts"] += n
@@ -406,6 +407,38 @@ def buyer_profile(conn, authority: Optional[str]) -> Optional[dict]:
         "contracts": b["contracts"],
         "national": _national(snap, b, 3, conn),
     }
+
+
+def previous_awards(conn, t: dict, limit: int = 3) -> list[dict]:
+    """What this buyer bought last time in this tender's CPV group, and who got
+    the contract: the question a supplier asks before writing a bid. From
+    Upphandlingsmyndigheten's statistics, which cover every advertising
+    database and below the thresholds too. Newest first, one entry per
+    procurement, with every supplier that got a contract in it."""
+    from mcp_shared import pretty_company
+    snap = _snapshot(conn)
+    key = getattr(snap, "by_match", {}).get(buyer_match_key(seo._buyer(t.get("authority"))))
+    b = snap.buyers.get(key) if key else None
+    names = sorted((b or {}).get("nat_names") or ())
+    codes = [str(c) for c in (t.get("cpv_codes_list") or []) if str(c)[:3].isdigit()]
+    if not names or not codes:
+        return []
+    group = codes[0][:3]
+    marks = ",".join("?" * len(names))
+    try:
+        rows = conn.execute(
+            f"SELECT procurement_id, MAX(title), MAX(year), MAX(published), MAX(kind), "
+            f"GROUP_CONCAT(DISTINCT supplier_name), COUNT(DISTINCT supplier_key) FROM contracts "
+            f"WHERE buyer_name IN ({marks}) AND cpv LIKE ? GROUP BY procurement_id "
+            f"ORDER BY MAX(published) DESC LIMIT ?", names + [group + "%", limit]).fetchall()
+    except Exception:
+        return []
+    out = []
+    for pid, title, year, published, kind, suppliers, n in rows:
+        named = [pretty_company(x) for x in (suppliers or "").split(",") if x][:4]
+        out.append({"title": title, "year": year, "kind": kind, "suppliers": named,
+                    "n_suppliers": n, "group": group, "group_label": cpv_label(group + "00000") or f"CPV {group}"})
+    return out
 
 
 # ---------------------------------------------------------------------------

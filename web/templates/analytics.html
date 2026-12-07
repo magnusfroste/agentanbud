@@ -72,6 +72,12 @@
     <div class="l">📡 Flödeshämtningar (RSS, kalender) · {{ kpis.feeds.readers }} läsare</div>
   </div>
   {% endif %}
+  {% if kpis.actions %}
+  <div class="insight-kpi">
+    <div class="v">{{ (kpis.actions.source or {}).n or 0 }}</div>
+    <div class="l">➡️ Gick vidare till annonsen · {{ (kpis.actions.calendar or {}).n or 0 }} lade sista dagen i kalendern</div>
+  </div>
+  {% endif %}
   {% if kpis.visitors and kpis.visitors.avg_7d is not none %}
   <div class="insight-kpi green">
     <div class="v">{{ kpis.visitors.avg_7d }}</div>

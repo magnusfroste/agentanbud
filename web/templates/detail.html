@@ -61,6 +61,45 @@
     </div>
   </div>
 
+  <!-- AT A GLANCE: what a supplier needs to decide whether to bid -->
+  <div class="detail-section detail-decide">
+    <h2>I korthet</h2>
+    <ul class="decide-list">
+      <li><strong>Vad:</strong> {% if t.cpv_named %}{{ t.cpv_named[0].label or t.cpv_named[0].code }}{% else %}{{ t.title }}{% endif %}</li>
+      <li><strong>Köpare:</strong> {{ t.authority or "—" }}</li>
+      <li><strong>Sista anbudsdag:</strong> {% if t.deadline %}{{ t.deadline[:10] }}{% if t.days_until is not none and t.days_until >= 0 %} ({{ t.days_until }} dagar kvar){% endif %}{% else %}ej angiven{% endif %}</li>
+      {% if t.value %}<li><strong>Uppskattat värde:</strong> {{ "{:,}".format(t.value|int).replace(",", " ") }} kr</li>{% endif %}
+      {% if previous %}<li><strong>Förra gången:</strong> {{ previous[0].suppliers|join(", ") if previous[0].suppliers else "leverantör ej angiven" }}{% if previous[0].year %} ({{ previous[0].year }}){% endif %} — <a href="#forra-gangen">se mer</a></li>{% endif %}
+    </ul>
+    <div class="detail-actions">
+      {% if t.tender_url %}
+      <a href="/tenders/{{ t.id }}/till-annonsen" target="_blank" rel="noopener" class="btn primary">Till annonsen och underlagen →</a>
+      {% endif %}
+      {% if t.deadline and t.days_until is not none and t.days_until >= 0 %}
+      <a href="/tenders/{{ t.id }}/kalender.ics" class="btn">📅 Lägg sista dagen i kalendern</a>
+      {% endif %}
+      {% if watch_q %}
+      <a href="/kalender.ics?authority={{ watch_q }}" class="btn ghost" title="Prenumerera på köparens nya upphandlingar i din kalender">🔔 Bevaka köparen</a>
+      <a href="/feed.xml?authority={{ watch_q }}" class="btn ghost" title="Köparens nya upphandlingar som RSS">RSS</a>
+      {% endif %}
+      {% if similar %}<a href="#liknande" class="btn ghost">Liknande öppna ({{ similar|length }})</a>{% endif %}
+    </div>
+  </div>
+
+  {% if previous %}
+  <!-- LAST TIME: who won this buyer's earlier purchases in the same CPV group -->
+  <div class="detail-section" id="forra-gangen">
+    <h2>Förra gången köparen köpte {{ previous[0].group_label|lower }}</h2>
+    <ul class="previous-list">
+      {% for p in previous %}
+      <li><strong>{{ p.title or "(utan titel)" }}</strong>{% if p.year %}, {{ p.year }}{% endif %}{% if p.kind %} · {{ p.kind|lower }}{% endif %}<br>
+        <span class="muted">Kontrakt till: {{ p.suppliers|join(", ") if p.suppliers else "ej angivet" }}{% if p.n_suppliers > p.suppliers|length %} och {{ p.n_suppliers - p.suppliers|length }} till{% endif %}</span></li>
+      {% endfor %}
+    </ul>
+    <p class="muted small">Källa: Upphandlingsmyndigheten, kontrakterade anbud (alla annonsdatabaser, även under tröskelvärdena) | Bearbetning: Agentanbud</p>
+  </div>
+  {% endif %}
+
   <!-- KEY DATES -->
   <div class="detail-section">
     <h2>Tidsplan</h2>
@@ -139,7 +178,7 @@
 
   {% if similar %}
   <!-- SIMILAR -->
-  <div class="detail-section">
+  <div class="detail-section" id="liknande">
     <h2>Liknande öppna upphandlingar</h2>
     <div class="cards">
       {% for s in similar %}
@@ -160,7 +199,7 @@
     <h2>Åtgärder</h2>
     <div class="detail-actions">
       {% if t.tender_url %}
-      <a href="{{ t.tender_url }}" target="_blank" rel="noopener" class="btn primary large">
+      <a href="/tenders/{{ t.id }}/till-annonsen" target="_blank" rel="noopener" class="btn primary large">
         {% if t.source_system == 'ted_awards' %}
         🏆 Se vinnare på TED →
         {% else %}

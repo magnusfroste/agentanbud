@@ -1253,6 +1253,43 @@ källas villkor gäller originalet; vi är en spegel som pekar vidare.
             conn.close()
 
 
+    def _log_action(request: Request, conn, what: str, tid: int) -> None:
+        """A visitor acted on a tender page (went to the notice, added it to a
+        calendar): the measure of whether the page helped. Aggregate only."""
+        ua = request.headers.get("user-agent", "")
+        if _looks_like_bot(ua):
+            return
+        _log_usage_safe(conn, "browser", f"click:{what}", query=str(tid),
+                        meta={"bot": 0, "v": visitors.visitor_id(conn, visitors.address_of(request.headers), ua)})
+
+    @app.get("/tenders/{tid}/till-annonsen", include_in_schema=False)
+    def tender_out(tid: int, request: Request):
+        """To the notice at its source, where the documents and the bid are."""
+        conn = connect(db)
+        try:
+            row = conn.execute("SELECT tender_url FROM tenders WHERE id = ?", (tid,)).fetchone()
+            if not row or not row[0]:
+                raise HTTPException(404, "tender not found")
+            _log_action(request, conn, "source", tid)
+            return RedirectResponse(row[0], status_code=302)
+        finally:
+            conn.close()
+
+    @app.get("/tenders/{tid}/kalender.ics", include_in_schema=False)
+    def tender_calendar(tid: int, request: Request):
+        """The last day for bids of one tender, with a reminder three days before."""
+        conn = connect(db)
+        try:
+            rows = feeds.id_rows(conn, [tid])
+            if not rows:
+                raise HTTPException(404, "no open tender with a deadline")
+            _log_action(request, conn, "calendar", tid)
+            body = feeds.ics(rows, f"Sista anbudsdag: {rows[0]['title'] or tid}")
+        finally:
+            conn.close()
+        return Response(body, media_type="text/calendar; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="upphandling-{tid}.ics"'})
+
     @app.get("/tenders/{tid}", include_in_schema=False)
     def tender_detail(tid: int, request: Request):
         conn = connect(db)
@@ -1292,8 +1329,16 @@ källas villkor gäller originalet; vi är en spegel som pekar vidare.
             except Exception:
                 LOG.exception("related data failed for tender %s", tid)
                 d["cpv_named"], similar, buyer = related.cpv_list(d["cpv_codes_list"]), [], None
+            try:
+                previous = related.previous_awards(conn, d)
+            except Exception:
+                LOG.exception("previous awards failed for tender %s", tid)
+                previous = []
+            buyer_name = seo._buyer(d.get("authority"))
+            from urllib.parse import quote
             return HTMLResponse(render(
-                "detail.html", t=d, request=request, similar=similar, buyer=buyer,
+                "detail.html", t=d, request=request, similar=similar, buyer=buyer, previous=previous,
+                watch_q=quote(buyer_name) if buyer_name else "",
                 seo_title=seo.tender_title(d), seo_description=seo.tender_description(d),
                 related_hubs=hubs.hubs_for_tender(d),
                 jsonld=[seo.jsonld(seo.breadcrumbs(
@@ -1612,7 +1657,7 @@ källas villkor gäller originalet; vi är en spegel som pekar vidare.
 
             v = s["visits"]
             kpis = {"views": v["total"], "human_views": v["human"],
-                    "bot_views": v["bot"], "no_js_views": v.get("no_js", 0), "feeds": s.get("feeds") or {}, "human_pct": v["human_pct"],
+                    "bot_views": v["bot"], "no_js_views": v.get("no_js", 0), "feeds": s.get("feeds") or {}, "actions": s.get("actions") or {}, "human_pct": v["human_pct"],
                     "searches": s["searches"], "web_searches": s["web_searches"],
                     "api_searches": s["api_searches"], "agent_calls": s["agent_calls"],
                     "automated_calls": s.get("automated_calls", 0),

@@ -310,17 +310,46 @@ def build_match(conn: sqlite3.Connection, query: str) -> Optional[str]:
 _TENDER_REF = re.compile(r"^\s*#\s*(\d{1,9})\s*$")
 
 
+_TED_NUMBER = re.compile(r"^\s*(\d{1,8}-\d{4})\s*$")
+_MERCELL_URL = re.compile(r"mercell\.com/[^\s]*?tender/(-?\d+)", re.I)
+_KOMMERS_URL = re.compile(r"kommersannons\.se/[^\s]*?ProcurementId=(\d+)", re.I)
+_TED_URL = re.compile(r"ted\.europa\.eu/[^\s]*?(\d{1,8}-\d{4})", re.I)
+
+
 def tender_ref(conn, query: Optional[str]) -> Optional[int]:
-    """The tender a search names by its id, as the site shows it ("#700562"),
-    if there is one. On 27 November and 4 December someone searched for
-    '#700562' seven times and found nothing: the number shown on a tender's
-    page was not something search understood. Only with the '#': a bare
-    number is also a CPV code ('784615')."""
-    m = _TENDER_REF.match(query or "")
-    if not m:
+    """The tender a search names rather than describes, if we have it:
+
+      * our own id, as the site shows it: '#700562'. On 27 November and 4
+        December someone searched for '#700562' seven times and found
+        nothing. Only with the '#': a bare number is also a CPV code;
+      * a TED publication number, '3341-2026';
+      * a notice's address at its source: a Mercell, KommersAnnons or TED
+        link pasted into the search box.
+    """
+    q = (query or "").strip()
+    if not q:
         return None
-    row = conn.execute("SELECT id FROM tenders WHERE id = ?", (int(m.group(1)),)).fetchone()
-    return row[0] if row else None
+    m = _TENDER_REF.match(q)
+    if m:
+        row = conn.execute("SELECT id FROM tenders WHERE id = ?", (int(m.group(1)),)).fetchone()
+        return row[0] if row else None
+    m = _TED_NUMBER.match(q) or _TED_URL.search(q)
+    if m:
+        row = conn.execute("SELECT id FROM tenders WHERE source_id = ? AND source_system LIKE 'ted%' "
+                           "ORDER BY source_system = 'ted' DESC LIMIT 1", (m.group(1),)).fetchone()
+        return row[0] if row else None
+    m = _MERCELL_URL.search(q)
+    if m:
+        row = conn.execute("SELECT id FROM tenders WHERE source_system = 'mercell' AND "
+                           "(source_id = ? OR tender_url LIKE ?) LIMIT 1",
+                           (m.group(1), f"%/tender/{m.group(1)}/%")).fetchone()
+        return row[0] if row else None
+    m = _KOMMERS_URL.search(q)
+    if m:
+        row = conn.execute("SELECT id FROM tenders WHERE source_system = 'kommersannons' AND source_id = ?",
+                           (m.group(1),)).fetchone()
+        return row[0] if row else None
+    return None
 
 
 def like_pattern(query: str) -> str:
