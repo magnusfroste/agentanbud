@@ -345,6 +345,11 @@ def usage_summary(conn, days: Optional[int] = None, top: int = 15) -> dict:
         f"SELECT COALESCE(SUM(n), 0) FROM daily_counters {counter_where}", counter_args
     ).fetchone()[0] or 0) + scalar("action = 'view' AND json_extract(meta, '$.bot') = 1")
     view_total = human_views + bot_views + feed_views
+    # What visitors did on a tender page (app/main._log_action): the measure
+    # of whether the page helped them decide, not just whether it was seen.
+    actions = {r[0][len("click:"):]: {"n": r[1], "visitors": r[2]} for r in conn.execute(
+        "SELECT action, COUNT(*), COUNT(DISTINCT COALESCE(json_extract(meta, '$.v'), id)) FROM usage_log "
+        + _and("action LIKE 'click:%'") + " GROUP BY action", args).fetchall()}
     # Of the bot views: browser user agents that never ran the page script
     # (app/browsers.py), shown so the reclassification is not hidden.
     no_js_views = conn.execute(
@@ -586,6 +591,7 @@ def usage_summary(conn, days: Optional[int] = None, top: int = 15) -> dict:
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "events_total": events_total,
         "feeds": {"fetches": feed_views, "readers": feed_readers},
+        "actions": actions,
         "visits": {"total": view_total, "human": human_views, "bot": bot_views, "no_js": no_js_views,
                    "human_pct": int(human_views / view_total * 100) if view_total else 0},
         "searches": searches,
@@ -628,6 +634,9 @@ def format_usage_markdown(s: dict) -> str:
            f"{v['human_pct']}% mänskliga"
            + (f"; dessutom {s['feeds']['fetches']} flödeshämtningar (RSS/kalender) från {s['feeds']['readers']} läsare"
               if s.get("feeds", {}).get("fetches") else "")
+           + (f"; från upphandlingssidorna gick {s['actions'].get('source', {}).get('n', 0)} vidare till annonsen och "
+              f"{s['actions'].get('calendar', {}).get('n', 0)} lade sista dagen i kalendern"
+              if s.get("actions") else "")
            + (f"; {v['no_js']} av robotbesöken var program med en webbläsares namn som inte kör JavaScript"
               if v.get("no_js") else "") + ")",
            f"**Sökningar:** {s['searches']} — {s.get('web_searches', 0)} i sökrutan på webbsidan, "

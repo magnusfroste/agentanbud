@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""A tender page answers 'should I bid?' and offers the next step.
+
+Most visitors arrive from a search engine at one tender page and leave
+(about one page per visitor in December 2026). The page now opens with what
+a supplier needs to decide, who won the buyer's last purchase in the same
+CPV group (Upphandlingsmyndigheten's statistics), and the next steps: to the
+notice and its documents, the last day in a calendar, the buyer's feed. The
+two actions are counted, so /analytics can say whether the page helps.
+
+Run: python3 scripts/test_tender_page.py
+"""
+import os
+import pathlib
+import sys
+import tempfile
+
+os.environ["ADMIN_API_KEY"] = "k" * 64
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+import app.main as m  # noqa: E402
+from app import related  # noqa: E402
+from app.db import connect, upsert_tender  # noqa: E402
+from app.insights import usage_summary  # noqa: E402
+
+failures = 0
+
+
+def check(label, ok, detail=""):
+    global failures
+    print(f"  {'ok  ' if ok else 'FAIL'} {label}" + (f"  — {detail}" if detail and not ok else ""))
+    if not ok:
+        failures += 1
+
+
+DB = tempfile.mktemp(suffix=".db")
+c = TestClient(m.create_app(DB), base_url="https://testserver")
+conn = connect(DB)
+upsert_tender(conn, {"source_system": "mercell", "source_id": "1", "tender_url": "https://example.invalid/notice/1",
+                     "title": "Städtjänster för förvaltningen", "authority": "Region Halland, HALMSTAD",
+                     "cpv_codes": ["90910000"], "deadline": "2099-01-15T12:00:00Z", "published_at": "2026-11-01",
+                     "description": "Lokalvård", "value": 2500000, "procedure": None, "contract_type": None,
+                     "document_type": None, "region": None, "raw_json": "{}"})
+conn.executemany(
+    "INSERT INTO contracts (lot_id, supplier_key, supplier_name, procurement_id, title, buyer_name, buyer_key, cpv, "
+    "published, year, kind) VALUES (?, ?, ?, ?, ?, 'REGION HALLAND', 'region halland', ?, ?, ?, 'Ramavtal')",
+    [("L1", "5560000001", "STÄDBOLAGET AB", "P1", "Lokalvård 2022", "90911200", "2022-03-01", 2022),
+     ("L1", "5560000002", "RENT OCH FINT AB", "P1", "Lokalvård 2022", "90911200", "2022-03-01", 2022),
+     ("L2", "5560000003", "MÅLERI AB", "P2", "Målning 2023", "45442100", "2023-05-01", 2023)])
+conn.commit()
+tid = conn.execute("SELECT id FROM tenders").fetchone()[0]
+conn.close()
+related.reset()
+H = {"user-agent": "Mozilla/5.0 (Macintosh) Safari/605", "cf-connecting-ip": "203.0.113.5"}
+
+print("The page")
+page = c.get(f"/tenders/{tid}", headers=H).text
+check("it opens with 'I korthet': what, buyer, last day, value", "I korthet" in page and "2 500 000 kr" in page
+      and "2099-01-15" in page, page[page.find("I korthet"):page.find("I korthet") + 600])
+check("…and who got the contract last time in the same CPV group, not in another",
+      "Förra gången" in page and "Städbolaget" in page and "Målning 2023" not in page)
+check("…with the source of that figure", "Upphandlingsmyndigheten, kontrakterade anbud" in page)
+check("the next steps: notice, calendar, the buyer's feed",
+      f"/tenders/{tid}/till-annonsen" in page and f"/tenders/{tid}/kalender.ics" in page
+      and "/kalender.ics?authority=Region%20Halland" in page, "")
+
+print("\nThe next steps")
+r = c.get(f"/tenders/{tid}/till-annonsen", headers=H, follow_redirects=False)
+check("'Till annonsen' goes to the notice at its source", r.status_code == 302
+      and r.headers["location"] == "https://example.invalid/notice/1", str(r.status_code))
+r = c.get(f"/tenders/{tid}/kalender.ics", headers=H)
+check("the calendar file has the last day, with a reminder", r.status_code == 200 and "BEGIN:VEVENT" in r.text
+      and "TRIGGER:-P3D" in r.text and r.headers["content-type"].startswith("text/calendar"), r.text[:200])
+check("an unknown tender is a 404 for both", c.get("/tenders/999999/till-annonsen", follow_redirects=False).status_code == 404
+      and c.get("/tenders/999999/kalender.ics").status_code == 404)
+c.get(f"/tenders/{tid}/till-annonsen", headers={"user-agent": "Googlebot/2.1"}, follow_redirects=False)
+
+print("\nCounted")
+conn = connect(DB)
+s = usage_summary(conn, days=1)
+conn.close()
+check("each action once, the crawler's not at all",
+      s["actions"].get("source", {}).get("n") == 1 and s["actions"].get("calendar", {}).get("n") == 1, str(s["actions"]))
+check("/analytics shows them", "Gick vidare till annonsen" in c.get("/analytics", headers={"user-agent": "curl/8"}).text)
+
+print("\nOK" if not failures else f"\n{failures} FAILED")
+sys.exit(1 if failures else 0)

@@ -2867,3 +2867,18 @@ pre code {
 /* Tender page: CPV codes with their names */
 .cpv-list { list-style: none; padding: 0; margin: 0.25rem 0 0; display: grid; gap: 0.35rem; }
 .cpv-list .chip { margin-right: 0.4rem; }
+
+/* Tender page: what a supplier needs to decide whether to bid */
+.detail-decide {
+  border: 1px solid var(--border, #e3e6ea);
+  border-radius: 12px;
+  padding: 1rem 1.25rem;
+}
+.decide-list, .previous-list {
+  margin: 0 0 0.75rem 0;
+  padding-left: 1.1rem;
+}
+.decide-list li, .previous-list li {
+  margin: 0.25rem 0;
+}
+.previous-list li { margin-bottom: 0.6rem; }
