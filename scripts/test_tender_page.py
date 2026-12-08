@@ -85,5 +85,28 @@ check("each action once, the crawler's not at all",
       s["actions"].get("source", {}).get("n") == 1 and s["actions"].get("calendar", {}).get("n") == 1, str(s["actions"]))
 check("/analytics shows them", "Gick vidare till annonsen" in c.get("/analytics", headers={"user-agent": "curl/8"}).text)
 
+print("\nA buyer the sources write another way")
+check("'Trafikverket Myndighet' is the registered TRAFIKVERKET",
+      related.buyer_match_key("Trafikverket Myndighet") == related.buyer_match_key("TRAFIKVERKET"))
+check("…but a name that is only 'Myndighet' stays itself", related.buyer_match_key("Myndighet") == "myndighet")
+conn = connect(DB)
+for sid, authority in (("t1", "Trafikverket Myndighet, BORLÄNGE"), ("t2", "Trafikverket Myndighet"),
+                       ("t3", "Trafikverket")):
+    upsert_tender(conn, {"source_system": "mercell", "source_id": sid, "tender_url": "https://example.invalid/t",
+                         "title": "Frånskiljare 15 kV", "authority": authority, "cpv_codes": ["34940000"],
+                         "deadline": "2099-01-15T12:00:00Z", "published_at": "2026-11-01", "description": "",
+                         "value": None, "procedure": None, "contract_type": None, "document_type": None,
+                         "region": None, "raw_json": "{}"})
+conn.execute("INSERT INTO contracts (lot_id, supplier_key, supplier_name, procurement_id, title, buyer_name, "
+             "buyer_key, cpv, published, year, kind) VALUES ('L9', '5560000009', 'JÄRNVÄGSDELAR AB', 'P9', "
+             "'Järnvägsmateriel 2024', 'TRAFIKVERKET', 'trafikverket', '34940000', '2024-04-01', 2024, 'Kontrakt')")
+conn.commit()
+tv = conn.execute("SELECT id FROM tenders WHERE source_id = 't1'").fetchone()[0]
+conn.close()
+related.reset()
+page = c.get(f"/tenders/{tv}", headers=H).text
+check("its tender page shows the last purchase from the national statistics",
+      "Förra gången" in page and "Järnvägsdelar" in page, page[page.find("I korthet"):page.find("I korthet") + 500])
+
 print("\nOK" if not failures else f"\n{failures} FAILED")
 sys.exit(1 if failures else 0)
