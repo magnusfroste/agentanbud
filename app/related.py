@@ -195,13 +195,17 @@ class _Snapshot:
 
 
     def _add_contracts(self, conn) -> None:
-        self.by_match = by_match = {}
-        for key in self.buyers:
-            by_match.setdefault(buyer_match_key(key), key)
+        # One buyer can appear under several names that match the same
+        # registered one ("Trafikverket Myndighet" with 3,009 notices and
+        # "Trafikverket" with 57): by_match points at the one with the most
+        # notices, and the national statistics go to all of them.
+        groups: dict[str, list] = {}
+        for key in sorted(self.buyers, key=lambda k: -self.buyers[k]["notices"]):
+            groups.setdefault(buyer_match_key(key), []).append(key)
+        self.by_match = by_match = {mk: keys[0] for mk, keys in groups.items()}
 
-        def find(buyer: str):
-            key = by_match.get(buyer_match_key(seo._buyer(buyer)))
-            return self.buyers.get(key) if key else None
+        def find_all(buyer: str) -> list:
+            return [self.buyers[k] for k in groups.get(buyer_match_key(seo._buyer(buyer)), ())]
 
         import sqlite3
         from mcp_shared import SME_SIZES, pretty_company
@@ -217,23 +221,19 @@ class _Snapshot:
         except sqlite3.OperationalError:      # no contracts table yet
             return
         for buyer, n, procs, first, last, sme, sized in totals:
-            b = find(buyer)
-            if b is None:
-                continue
-            b.setdefault("nat_names", set()).add(buyer)
-            nat = b["nat"] or {"contracts": 0, "procurements": 0, "first": first, "last": last,
-                               "sme": 0, "sized": 0}
-            nat["contracts"] += n
-            nat["procurements"] += procs
-            nat["first"], nat["last"] = min(nat["first"], first), max(nat["last"], last)
-            nat["sme"] += sme or 0
-            nat["sized"] += sized or 0
-            b["nat"] = nat
+            for b in find_all(buyer):
+                b.setdefault("nat_names", set()).add(buyer)
+                nat = b["nat"] or {"contracts": 0, "procurements": 0, "first": first, "last": last,
+                                   "sme": 0, "sized": 0}
+                nat["contracts"] += n
+                nat["procurements"] += procs
+                nat["first"], nat["last"] = min(nat["first"], first), max(nat["last"], last)
+                nat["sme"] += sme or 0
+                nat["sized"] += sized or 0
+                b["nat"] = nat
         for buyer, key, name, n in pairs:
-            b = find(buyer)
-            if b is None:
-                continue
-            b["nat_wins"][key] += n
+            for b in find_all(buyer):
+                b["nat_wins"][key] += n
             if key not in self.nat_label:
                 self.nat_label[key] = pretty_company(name)
 
@@ -251,6 +251,10 @@ def buyer_match_key(name: str) -> str:
     import re
     n = (name or "").casefold()
     n = re.sub(r"\b(aktiebolaget|aktiebolag|ab|publ)\b", " ", n)
+    # Mercell and TED write the Transport Administration "Trafikverket
+    # Myndighet"; its registered name is TRAFIKVERKET. A trailing
+    # "myndighet" after another word is a source's label, not the name.
+    n = re.sub(r"(\S)\s+myndighet\s*$", r"\1", n)
     n = re.sub(r"[.,()/&-]", " ", n)
     n = re.sub(r"\s+", " ", n).strip()
     return n[:-4] + "kommun" if n.endswith(" stad") else n
