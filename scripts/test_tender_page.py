@@ -107,6 +107,21 @@ related.reset()
 page = c.get(f"/tenders/{tv}", headers=H).text
 check("its tender page shows the last purchase from the national statistics",
       "Förra gången" in page and "Järnvägsdelar" in page, page[page.find("I korthet"):page.find("I korthet") + 500])
+conn = connect(DB)
+conn.executemany("INSERT INTO contracts (lot_id, supplier_key, supplier_name, procurement_id, title, buyer_name, "
+                 "buyer_key, cpv, published, year, kind) VALUES (?, ?, ?, ?, ?, 'TRAFIKVERKET', 'trafikverket', ?, ?, "
+                 "?, 'Ramavtal')",
+                 [("L10", "5560000010", "BATTERI AB", "P10", "Ventilreglerade batterier", "34928000", "2025-06-01", 2025),
+                  ("L11", "5560000011", "BRYTARE AB", "P11", "Frånskiljare 2021", "31214110", "2021-02-01", 2021)])
+conn.execute("UPDATE tenders SET cpv_codes = '[\"34940000\", \"31214110\"]' WHERE source_id = 't1'")
+conn.commit()
+conn.close()
+related.reset()
+page = c.get(f"/tenders/{tv}", headers=H).text
+section = page[page.find('id="forra-gangen"'):page.find('id="forra-gangen"') + 1500]
+check("the narrowest CPV class with history wins: the earlier disconnectors and rail material, "
+      "not the newer batteries in the same group",
+      "Frånskiljare 2021" in section and "Järnvägsmateriel 2024" in section and "batterier" not in section, section[:600])
 
 print("\nOK" if not failures else f"\n{failures} FAILED")
 sys.exit(1 if failures else 0)
