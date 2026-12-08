@@ -89,10 +89,10 @@
   {% if previous %}
   <!-- LAST TIME: who won this buyer's earlier purchases in the same CPV group -->
   <div class="detail-section" id="forra-gangen">
-    <h2>Förra gången köparen köpte {{ previous[0].group_label|lower }}</h2>
+    <h2>Förra gången köparen köpte något liknande</h2>
     <ul class="previous-list">
       {% for p in previous %}
-      <li><strong>{{ p.title or "(utan titel)" }}</strong>{% if p.year %}, {{ p.year }}{% endif %}{% if p.kind %} · {{ p.kind|lower }}{% endif %}<br>
+      <li><strong>{{ p.title or "(utan titel)" }}</strong>{% if p.year %}, {{ p.year }}{% endif %}{% if p.kind %} · {{ p.kind|lower }}{% endif %}{% if p.group_label %} · <span class="muted">{{ p.group_label }}</span>{% endif %}<br>
         <span class="muted">Kontrakt till: {{ p.suppliers|join(", ") if p.suppliers else "ej angivet" }}{% if p.n_suppliers > p.suppliers|length %} och {{ p.n_suppliers - p.suppliers|length }} till{% endif %}</span></li>
       {% endfor %}
     </ul>

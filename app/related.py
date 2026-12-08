@@ -424,24 +424,36 @@ def previous_awards(conn, t: dict, limit: int = 3) -> list[dict]:
     key = getattr(snap, "by_match", {}).get(buyer_match_key(seo._buyer(t.get("authority"))))
     b = snap.buyers.get(key) if key else None
     names = sorted((b or {}).get("nat_names") or ())
-    codes = [str(c) for c in (t.get("cpv_codes_list") or []) if str(c)[:3].isdigit()]
+    codes = [str(c) for c in (t.get("cpv_codes_list") or []) if str(c)[:5].isdigit()]
     if not names or not codes:
         return []
-    group = codes[0][:3]
     marks = ",".join("?" * len(names))
-    try:
-        rows = conn.execute(
-            f"SELECT procurement_id, MAX(title), MAX(year), MAX(published), MAX(kind), "
-            f"GROUP_CONCAT(DISTINCT supplier_name), COUNT(DISTINCT supplier_key) FROM contracts "
-            f"WHERE buyer_name IN ({marks}) AND cpv LIKE ? GROUP BY procurement_id "
-            f"ORDER BY MAX(published) DESC LIMIT ?", names + [group + "%", limit]).fetchall()
-    except Exception:
-        return []
+    # The narrowest group that has history: the tender's own CPV classes
+    # (five digits) first, then categories (four), then groups (three). On
+    # 8 December Trafikverket's "Frånskiljare 15 kV" matched only on the
+    # group 349 and showed batteries and perimeter fencing as "last time".
+    rows, prefix_of = [], {}
+    for size in (5, 4, 3):
+        prefixes = list(dict.fromkeys(c[:size] for c in codes))
+        likes = " OR ".join("cpv LIKE ?" for _ in prefixes)
+        try:
+            rows = conn.execute(
+                f"SELECT procurement_id, MAX(title), MAX(year), MAX(published), MAX(kind), "
+                f"GROUP_CONCAT(DISTINCT supplier_name), COUNT(DISTINCT supplier_key), MAX(cpv) FROM contracts "
+                f"WHERE buyer_name IN ({marks}) AND ({likes}) GROUP BY procurement_id "
+                f"ORDER BY MAX(published) DESC LIMIT ?", names + [p + "%" for p in prefixes] + [limit]).fetchall()
+        except Exception:
+            return []
+        if rows:
+            prefix_of = {r[0]: next((p for p in prefixes if str(r[7] or "").startswith(p)), prefixes[0])
+                         for r in rows}
+            break
     out = []
-    for pid, title, year, published, kind, suppliers, n in rows:
+    for pid, title, year, published, kind, suppliers, n, cpv in rows:
         named = [pretty_company(x) for x in (suppliers or "").split(",") if x][:4]
-        out.append({"title": title, "year": year, "kind": kind, "suppliers": named,
-                    "n_suppliers": n, "group": group, "group_label": cpv_label(group + "00000") or f"CPV {group}"})
+        group = prefix_of.get(pid, "")
+        out.append({"title": title, "year": year, "kind": kind, "suppliers": named, "n_suppliers": n,
+                    "group": group, "group_label": cpv_label(group.ljust(8, "0")) or f"CPV {group}"})
     return out
 
 
