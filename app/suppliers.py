@@ -29,7 +29,7 @@ import threading
 from collections import Counter
 from typing import Optional
 
-from app import seo
+from app import seo, swr
 
 PAGE_MIN_CONTRACTS = 5
 INDEX_SIZE = 300          # the most frequent winners on /leverantor; the rest via the sitemap
@@ -80,19 +80,9 @@ def _version(conn):
     return tuple(r) if r else None
 
 
-_LOCK = threading.Lock()
-_LISTS: dict = {}     # database path -> (version, [entries], {orgnr: entry})
-
-
-def _all(conn) -> tuple[list, dict]:
+def _build_all(conn) -> tuple[list, dict]:
     """Every supplier with a page, most contracts first."""
     from mcp_shared import pretty_company
-    path = conn.execute("PRAGMA database_list").fetchone()[2]
-    version = _version(conn)
-    with _LOCK:
-        hit = _LISTS.get(path)
-        if hit and hit[0] == version and version is not None:
-            return hit[1], hit[2]
     try:
         rows = conn.execute(
             "SELECT supplier_key, MAX(supplier_name), COUNT(*) AS n, COUNT(DISTINCT buyer_key) "
@@ -107,33 +97,26 @@ def _all(conn) -> tuple[list, dict]:
         label = pretty_company(name)
         entries.append({"orgnr": key, "name": label, "slug": supplier_slug(label, key),
                         "n": n, "buyers": buyers})
-    by_orgnr = {e["orgnr"]: e for e in entries}
-    with _LOCK:
-        _LISTS[path] = (version, entries, by_orgnr)
-    return entries, by_orgnr
+    return entries, {e["orgnr"]: e for e in entries}
+
+
+# Rebuilt in the background when a new contracts file is imported; a request
+# never builds it while an older list exists (app/swr.py).
+_CACHE = swr.Cached("suppliers", _build_all, lambda conn: _version(conn))
+
+
+def _all(conn) -> tuple[list, dict]:
+    """Every supplier with a page, most contracts first."""
+    return _CACHE.get(conn)
 
 
 def warm(path: str) -> threading.Thread:
-    """Build the supplier list in the background after a start (0.3 s)."""
-    def run():
-        from app.db import connect
-        try:
-            conn = connect(path)
-            try:
-                _all(conn)
-            finally:
-                conn.close()
-        except Exception:
-            import logging
-            logging.getLogger(__name__).exception("supplier list warm-up failed")
-    t = threading.Thread(target=run, daemon=True, name="suppliers-warm")
-    t.start()
-    return t
+    """Build the supplier list in the background after a start."""
+    return _CACHE.warm(path)
 
 
 def reset() -> None:
-    with _LOCK:
-        _LISTS.clear()
+    _CACHE.reset()
 
 
 def page_slug(conn, orgnr: Optional[str]) -> Optional[str]:

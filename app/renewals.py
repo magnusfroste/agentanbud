@@ -43,7 +43,7 @@ import time
 from datetime import date, datetime, timedelta, timezone
 from typing import Optional
 
-from app import seo
+from app import seo, swr
 
 EARLIEST_YEARS, LATEST_YEARS = 2, 4
 REDONE_AFTER_DAYS = 300   # a later procurement this long after counts as the renewal
@@ -73,8 +73,6 @@ def _parse(value: Optional[str]) -> Optional[date]:
         return None
 
 
-_LOCK = threading.Lock()
-_CACHE: dict = {}    # db path -> (version, frameworks)
 
 
 def _version(conn):
@@ -85,16 +83,10 @@ def _version(conn):
         return None
 
 
-def _frameworks(conn) -> list[dict]:
+def _build_frameworks(conn) -> list[dict]:
     """Every framework procurement in the contracts, once per import."""
     from app.related import buyer_match_key
     from mcp_shared import pretty_company
-    path = conn.execute("PRAGMA database_list").fetchone()[2]
-    version = _version(conn)
-    with _LOCK:
-        hit = _CACHE.get(path)
-        if hit and hit[0] == version and version is not None:
-            return hit[1]
     try:
         rows = conn.execute(
             "SELECT procurement_id, MAX(buyer_name), MAX(title), MAX(cpv), MIN(published), "
@@ -122,34 +114,18 @@ def _frameworks(conn) -> list[dict]:
     for f in out:
         f["redone"] = any(c.startswith(f["group"]) and (d - f["published"]).days >= REDONE_AFTER_DAYS
                           and f["stems"] & st for c, d, st in by_buyer[f["match"]])
-    with _LOCK:
-        _CACHE[path] = (version, out)
     return out
 
 
 def warm(path: str) -> threading.Thread:
-    """Build the framework list in the background after a start (0.4 s)."""
-    def run():
-        from app.db import connect
-        try:
-            conn = connect(path)
-            try:
-                _frameworks(conn)
-                _ted_contracts(conn)
-            finally:
-                conn.close()
-        except Exception:
-            import logging
-            logging.getLogger(__name__).exception("framework list warm-up failed")
-    t = threading.Thread(target=run, daemon=True, name="renewals-warm")
-    t.start()
-    return t
+    """Build the framework and TED lists in the background after a start."""
+    _TED.warm(path)
+    return _FRAMEWORKS.warm(path)
 
 
 def reset() -> None:
-    with _LOCK:
-        _CACHE.clear()
-        _TED_CACHE.clear()
+    _FRAMEWORKS.reset()
+    _TED.reset()
 
 
 def _prefix(cpv: str) -> str:
@@ -163,7 +139,6 @@ def _prefix(cpv: str) -> str:
 # length. Where they do, that replaces the four-year estimate: "the contract
 # runs until March 2027, renewable to March 2028" is a fact from the notice.
 
-_TED_CACHE: dict = {}    # db path -> (tenders version, contracts, built at)
 TED_REUSE_S = 600
 _RENEWAL_LEN = re.compile(r"(\d+)\s*(månad|manad|month|år|ar\b|year)", re.I)
 
@@ -237,19 +212,9 @@ def recurring(rec: dict) -> bool:
     return str(nature).lower() != "works"
 
 
-def _ted_contracts(conn) -> list[dict]:
+def _build_ted_contracts(conn) -> list[dict]:
     """Every TED award notice with an end date, once per change of the tenders."""
-    from app import related
     from app.related import buyer_match_key, title_stems
-    path = conn.execute("PRAGMA database_list").fetchone()[2]
-    version = related._version(conn)
-    with _LOCK:
-        hit = _TED_CACHE.get(path)
-        # Reused for ten minutes even when the tenders change: the morning
-        # sync changes them hundreds of times, and each rebuild reads every
-        # award notice (1–2 s at 25,000). An end date does not move by the minute.
-        if hit and (hit[0] == version or time.monotonic() - hit[2] < TED_REUSE_S):
-            return hit[1]
     out, seen = [], set()
     for tid, title, authority, cpvs, published, winners, raw in conn.execute(
             "SELECT id, title, authority, cpv_codes, published_at, winner_name, raw_json FROM tenders "
@@ -276,9 +241,29 @@ def _ted_contracts(conn) -> list[dict]:
                     "title": title or "(utan titel)", "cpv": codes[0], "group": codes[0][:3],
                     "published": pub, "stems": _purchase_stems(title, authority), "winners": names,
                     "suppliers": len(names), "end": end, "final": final, "renewals": renewals})
-    with _LOCK:
-        _TED_CACHE[path] = (version, out, time.monotonic())
     return out
+
+
+def _ted_version(conn):
+    from app import related
+    return related._version(conn)
+
+
+# Both lists are served at once from memory and rebuilt in the background,
+# one build at a time (app/swr.py): the framework list when a new contracts
+# file is imported, the TED list when the tenders change, but not more than
+# every TED_REUSE_S, since the morning sync changes them hundreds of times
+# and each rebuild reads every award notice (1–2 s at 25,000).
+_FRAMEWORKS = swr.Cached("frameworks", _build_frameworks, lambda conn: _version(conn))
+_TED = swr.Cached("ted-contracts", _build_ted_contracts, _ted_version, min_rebuild_s=TED_REUSE_S)
+
+
+def _frameworks(conn) -> list[dict]:
+    return _FRAMEWORKS.get(conn)
+
+
+def _ted_contracts(conn) -> list[dict]:
+    return _TED.get(conn)
 
 
 def _purchase_stems(title: Optional[str], buyer: Optional[str]) -> frozenset:
