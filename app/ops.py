@@ -102,6 +102,9 @@ def client_id(request) -> str:
     return hashlib.sha256(raw.encode()).hexdigest()[:16]
 
 
+SLOW_MS = 3000   # a request this slow is listed on /ops/fel (path only)
+
+
 class LoginGuard:
     def __init__(self) -> None:
         self._fails: dict[str, deque] = defaultdict(deque)
@@ -155,6 +158,9 @@ class RequestStats:
         self._lock = threading.Lock()
         self._buf: dict[tuple, list] = defaultdict(lambda: [0, 0.0])
         self.recent_5xx: deque = deque(maxlen=30)
+        # Requests slower than SLOW_MS, path only: on 9 December page views
+        # averaged 37 s for an hour and nothing said which.
+        self.recent_slow: deque = deque(maxlen=50)
 
     def record(self, path: str, status: int, ms: float,
                method: str = "GET", accept: str = "") -> None:
@@ -164,6 +170,11 @@ class RequestStats:
             b = self._buf[key]
             b[0] += 1
             b[1] += ms
+        if ms >= SLOW_MS:
+            self.recent_slow.append({
+                "at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
+                "path": path, "status": status, "ms": round(ms),
+            })
         if status >= 500:
             # The path, never the query string: queries are search terms.
             self.recent_5xx.append({

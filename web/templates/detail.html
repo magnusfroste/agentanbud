@@ -73,10 +73,10 @@
     </ul>
     <div class="detail-actions">
       {% if t.tender_url %}
-      <a href="/tenders/{{ t.id }}/till-annonsen" target="_blank" rel="noopener" class="btn primary">Till annonsen och underlagen →</a>
+      <a href="/tenders/{{ t.id }}/till-annonsen" target="_blank" rel="noopener nofollow" class="btn primary">Till annonsen och underlagen →</a>
       {% endif %}
       {% if t.deadline and t.days_until is not none and t.days_until >= 0 %}
-      <a href="/tenders/{{ t.id }}/kalender.ics" class="btn">📅 Lägg sista dagen i kalendern</a>
+      <a href="/tenders/{{ t.id }}/kalender.ics" rel="nofollow" class="btn">📅 Lägg sista dagen i kalendern</a>
       {% endif %}
       {% if watch_q %}
       <a href="/kalender.ics?authority={{ watch_q }}" class="btn ghost" title="Prenumerera på köparens nya upphandlingar i din kalender">🔔 Bevaka köparen</a>
@@ -199,7 +199,7 @@
     <h2>Åtgärder</h2>
     <div class="detail-actions">
       {% if t.tender_url %}
-      <a href="/tenders/{{ t.id }}/till-annonsen" target="_blank" rel="noopener" class="btn primary large">
+      <a href="/tenders/{{ t.id }}/till-annonsen" target="_blank" rel="noopener nofollow" class="btn primary large">
         {% if t.source_system == 'ted_awards' %}
         🏆 Se vinnare på TED →
         {% else %}

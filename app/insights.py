@@ -347,9 +347,17 @@ def usage_summary(conn, days: Optional[int] = None, top: int = 15) -> dict:
     view_total = human_views + bot_views + feed_views
     # What visitors did on a tender page (app/main._log_action): the measure
     # of whether the page helped them decide, not just whether it was seen.
-    actions = {r[0][len("click:"):]: {"n": r[1], "visitors": r[2]} for r in conn.execute(
-        "SELECT action, COUNT(*), COUNT(DISTINCT COALESCE(json_extract(meta, '$.v'), id)) FROM usage_log "
-        + _and("action LIKE 'click:%'") + " GROUP BY action", args).fetchall()}
+    # Only visitors whose browser ran the page script that day (app/browsers.py):
+    # on 9 December 140 'calendar' and 535 'to the notice' clicks came from as
+    # many addresses, one each, a crawler following every link.
+    try:
+        actions = {r[0][len("click:"):]: {"n": r[1], "visitors": r[2]} for r in conn.execute(
+            "SELECT action, COUNT(*), COUNT(DISTINCT json_extract(meta, '$.v')) FROM usage_log "
+            + _and("action LIKE 'click:%' AND EXISTS (SELECT 1 FROM browser_js j WHERE "
+                   "j.day = DATE(usage_log.created_at) AND j.v = json_extract(usage_log.meta, '$.v'))")
+            + " GROUP BY action", args).fetchall()}
+    except Exception:
+        actions = {}
     # Of the bot views: browser user agents that never ran the page script
     # (app/browsers.py), shown so the reclassification is not hidden.
     no_js_views = conn.execute(

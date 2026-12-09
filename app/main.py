@@ -459,7 +459,10 @@ def create_app(db_path: Optional[str] = None) -> FastAPI:
         # Plain /browse and all real pages stay open. NOTE: a crawler that
         # matches a specific User-agent group ignores the * group, so the
         # Disallow must be repeated in every group.
-        group_rules = ["Allow: /", "Disallow: /browse?", "Disallow: /ops"]
+        # /tenders/<id>/till-annonsen and /kalender.ics are a visitor's actions,
+        # counted on /analytics: a crawler following them is not one.
+        group_rules = ["Allow: /", "Disallow: /browse?", "Disallow: /ops",
+                       "Disallow: /tenders/*/till-annonsen", "Disallow: /tenders/*/kalender.ics"]
         lines = [
             "# Agentanbud — öppen upphandlingsdata. AI-agenter och crawlers välkomna.",
             "# /browse?* (filterkombinationer) undanbedes — indexera /tenders/{id} istället.",
@@ -1432,7 +1435,8 @@ källas villkor gäller originalet; vi är en spegel som pekar vidare.
                     "t24": ops.traffic(slots[-24:]), "visitor_header": dict(visitors.HEADER),
                     "spikes": spikes, "spike_hours": [s["hour"] for s in spikes], "spike_factor": ops.SPIKE_FACTOR}
         if section == "fel":
-            return {"errors": list(ops.ERRORS.items)[::-1], "recent_5xx": list(ops.STATS.recent_5xx)[::-1]}
+            return {"errors": list(ops.ERRORS.items)[::-1], "recent_5xx": list(ops.STATS.recent_5xx)[::-1],
+                    "recent_slow": list(ops.STATS.recent_slow)[::-1], "slow_ms": ops.SLOW_MS}
         if section == "synk":
             return {"syncs": _syncs(conn), "cron_schedule": get_schedule(), "next_run": _next_run(),
                     "cron_log": ops.cron_log_tail()}
