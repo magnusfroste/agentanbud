@@ -74,6 +74,7 @@ add("Tilldelad i Skåne", ["45331000"], None, authority="Region Skåne", source=
 conn.commit()
 t = dict(conn.execute("SELECT * FROM tenders WHERE id = ?", (me,)).fetchone())
 t["cpv_codes_list"] = ["45331000", "45330000"]
+related.reset(conn)   # built at once here; in production the warm-up at start builds it
 sim = [s["title"] for s in related.similar_open(conn, t)]
 check("öppna med samma CPV-grupp eller köpare, inte stängda eller orelaterade",
       set(sim) == {"Ventilation skola", "Städning", "Region Hallandsfiske"}, str(sim))
@@ -85,7 +86,7 @@ check("vinnare hos köparen i alla skrivsätt, inte i Skåne",
       sorted(w["name"] for w in b["winners"]) == ["Bravida Sverige AB", "Caverion AB"], str(b["winners"]))
 add("Snöröjning", ["90620000"], 9, authority="ÖREBRO KOMMUN, Örebro")
 conn.commit()
-related.reset()   # the snapshot is rebuilt in the background in production
+related.reset(connect(DB))   # the snapshot is rebuilt in the background in production
 check("versaler med Å/Ä/Ö är samma köpare", related.buyer_profile(conn, "Örebro kommun")["open"] == 1)
 check("köper oftast: med namn", b["usual"] and b["usual"][0]["label"].startswith("Anläggningsarbete"), str(b["usual"]))
 check("för korta namn ger ingen profil", related.buyer_profile(conn, "AB") is None)
@@ -100,7 +101,7 @@ check("liknande öppna länkas", "Liknande öppna upphandlingar" in h and h.coun
 check("länk till köparens öppna", "/browse?authority=Region%20Halland" in h)
 bare = add("Utan kod och köpare", [], 5, authority="")
 conn.commit()
-related.reset()
+related.reset(connect(DB))
 check("en upphandling utan kod och köpare renderas ändå", c.get(f"/tenders/{bare}").status_code == 200)
 
 print("\nÖgonblicksbilden")
@@ -120,7 +121,7 @@ check("…och den nya tar över", related._CACHE._items[related._path(conn)].val
       and "Ny efter bilden" in [x["title"] for x in related.similar_open(conn, t, limit=10)])
 gone = add("Stänger om ett ögonblick", ["45331000"], 0.00002)
 conn.commit()
-related.reset()
+related.reset(connect(DB))
 related._snapshot(conn)
 _t.sleep(3)
 check("en deadline som passerar försvinner utan ombyggnad",

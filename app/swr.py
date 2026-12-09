@@ -15,7 +15,9 @@ Here, per database:
     moved on (its version differs) or the value is older than max_age_s, a
     new one is built in a background thread and replaces it when done;
   * only when nothing has been built yet does a request wait, and then for
-    the one build in progress, never a build of its own.
+    the one build in progress, never a build of its own; a caller that can
+    do without (the extras on a tender page) asks with wait=False and gets
+    None at once instead.
 
 reset() forgets everything (the tests change data and look again at once).
 """
@@ -83,7 +85,10 @@ class Cached:
             ev = self._building[path] = threading.Event()
             return ev
 
-    def get(self, conn):
+    def get(self, conn, wait: bool = True):
+        """The value. With wait=False and nothing built yet, None at once
+        (the build is started if it is not running): for extras a page can
+        show without, so no visitor waits for them after a start."""
         path = self._path(conn)
         with self._lock:
             entry = self._items.get(path)
@@ -101,6 +106,11 @@ class Cached:
                                  name=f"{self.name}-rebuild").start()
             return entry.value
         # Nothing built yet: wait for the build in progress, or be it.
+        if not wait:
+            if running is None and self._start(path):
+                threading.Thread(target=self._run, args=(path,), daemon=True,
+                                 name=f"{self.name}-build").start()
+            return None
         if running is None and self._start(path):
             self._run(path, conn)
         else:
