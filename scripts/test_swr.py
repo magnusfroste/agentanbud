@@ -99,5 +99,21 @@ check("a warm build serves the first request without another build", cache.get(c
       and state["builds"] == n, str(state["builds"]))
 conn.close()
 
+print("\nA caller that can do without: no wait at all")
+time.sleep(0.5)
+cache.reset()
+n = state["builds"]
+t0 = time.monotonic()
+none = cache.get(conn := connect(DB), wait=False)
+took = time.monotonic() - t0
+check("nothing built yet: None at once, not a wait", none is None and took < 0.1, f"{none} {took:.3f}s")
+for _ in range(100):
+    if cache.get(conn, wait=False) is not None:
+        break
+    time.sleep(0.02)
+check("…and the build it started is there a moment later, built once",
+      cache.get(conn, wait=False) == "value v3" and state["builds"] == n + 1, str(state["builds"]))
+conn.close()
+
 print("\nOK" if not failures else f"\n{failures} FAILED")
 sys.exit(1 if failures else 0)

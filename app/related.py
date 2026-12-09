@@ -305,9 +305,10 @@ def _build(conn) -> "_Snapshot":
 _CACHE = swr.Cached("related", _build, _version, max_age_s=FRESH_S, min_rebuild_s=MIN_REBUILD_S)
 
 
-def _snapshot(conn) -> _Snapshot:
-    """The current snapshot: never built in a request while one exists."""
-    return _CACHE.get(conn)
+def _snapshot(conn, wait: bool = True) -> Optional[_Snapshot]:
+    """The current snapshot: never built in a request while one exists. With
+    wait=False, None while the first one after a start is still being built."""
+    return _CACHE.get(conn, wait=wait)
 
 
 def warm(path: str) -> threading.Thread:
@@ -315,9 +316,13 @@ def warm(path: str) -> threading.Thread:
     return _CACHE.warm(path)
 
 
-def reset() -> None:
-    """Forget every snapshot (tests change the data and look again at once)."""
+def reset(conn=None) -> None:
+    """Forget every snapshot (tests change the data and look again at once).
+    With a connection, build the new one at once, so the tender page's extras
+    (asked for without waiting) are there on the next request."""
     _CACHE.reset()
+    if conn is not None:
+        _snapshot(conn)
 
 
 def similar_open(conn, t: dict, limit: int = 5) -> list[dict]:
@@ -326,7 +331,9 @@ def similar_open(conn, t: dict, limit: int = 5) -> list[dict]:
     Scored as the MCP tool similar_tenders does: two points per shared CPV
     code, three for the same buyer; soonest deadline breaks ties.
     """
-    snap = _snapshot(conn)
+    snap = _snapshot(conn, wait=False)
+    if snap is None:                     # just started: the page shows without it
+        return []
     codes = {str(c) for c in (t.get("cpv_codes_list") or [])}
     buyer = (t.get("authority") or "").strip()
     candidates = set(snap.by_authority.get(buyer, ())) if buyer else set()
@@ -362,10 +369,10 @@ def buyer_profile(conn, authority: Optional[str]) -> Optional[dict]:
     name = seo._buyer(authority)
     if len(name) < 4:
         return None
-    b = _snapshot(conn).buyers.get(name.lower())
+    snap = _snapshot(conn, wait=False)
+    b = snap.buyers.get(name.lower()) if snap else None
     if b is None:
         return None
-    snap = _snapshot(conn)
     now = _now_iso()
     return {
         "name": b.get("name") or name,
@@ -387,7 +394,9 @@ def previous_awards(conn, t: dict, limit: int = 3) -> list[dict]:
     database and below the thresholds too. Newest first, one entry per
     procurement, with every supplier that got a contract in it."""
     from mcp_shared import pretty_company
-    snap = _snapshot(conn)
+    snap = _snapshot(conn, wait=False)
+    if snap is None:
+        return []
     key = getattr(snap, "by_match", {}).get(buyer_match_key(seo._buyer(t.get("authority"))))
     b = snap.buyers.get(key) if key else None
     names = sorted((b or {}).get("nat_names") or ())

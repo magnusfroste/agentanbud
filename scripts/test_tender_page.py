@@ -52,7 +52,7 @@ conn.executemany(
 conn.commit()
 tid = conn.execute("SELECT id FROM tenders").fetchone()[0]
 conn.close()
-related.reset()
+related.reset(connect(DB))
 H = {"user-agent": "Mozilla/5.0 (Macintosh) Safari/605", "cf-connecting-ip": "203.0.113.5"}
 
 print("The page")
@@ -98,6 +98,20 @@ check("robots.txt keeps crawlers off the two action links",
 check("…and the links say nofollow", 'rel="noopener nofollow"' in c.get(f"/tenders/{tid}", headers=H).text)
 check("/analytics shows them", "Gick vidare till annonsen" in c.get("/analytics", headers={"user-agent": "curl/8"}).text)
 
+print("\nRight after a start")
+import time as _t  # noqa: E402
+related.reset()
+t0 = _t.monotonic()
+r = c.get(f"/tenders/{tid}", headers=H)
+took = _t.monotonic() - t0
+check("the page is served at once, before the buyer data is built",
+      r.status_code == 200 and "I korthet" in r.text, f"{r.status_code} {took:.2f}s")
+for _ in range(100):
+    if "Förra gången" in c.get(f"/tenders/{tid}", headers=H).text:
+        break
+    _t.sleep(0.05)
+check("…and the extras are there a moment later", "Förra gången" in c.get(f"/tenders/{tid}", headers=H).text)
+
 print("\nA buyer the sources write another way")
 check("'Trafikverket Myndighet' is the registered TRAFIKVERKET",
       related.buyer_match_key("Trafikverket Myndighet") == related.buyer_match_key("TRAFIKVERKET"))
@@ -116,7 +130,7 @@ conn.execute("INSERT INTO contracts (lot_id, supplier_key, supplier_name, procur
 conn.commit()
 tv = conn.execute("SELECT id FROM tenders WHERE source_id = 't1'").fetchone()[0]
 conn.close()
-related.reset()
+related.reset(connect(DB))
 page = c.get(f"/tenders/{tv}", headers=H).text
 check("its tender page shows the last purchase from the national statistics",
       "Förra gången" in page and "Järnvägsdelar" in page, page[page.find("I korthet"):page.find("I korthet") + 500])
@@ -129,7 +143,7 @@ conn.executemany("INSERT INTO contracts (lot_id, supplier_key, supplier_name, pr
 conn.execute("UPDATE tenders SET cpv_codes = '[\"34940000\", \"31214110\"]' WHERE source_id = 't1'")
 conn.commit()
 conn.close()
-related.reset()
+related.reset(connect(DB))
 page = c.get(f"/tenders/{tv}", headers=H).text
 section = page[page.find('id="forra-gangen"'):page.find('id="forra-gangen"') + 1500]
 check("the narrowest CPV class with history wins: the earlier disconnectors and rail material, "
