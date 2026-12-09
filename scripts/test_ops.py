@@ -90,6 +90,11 @@ for x in SECTIONS:
     check(f"/ops/{x} renders its page", rx.status_code == 200 and MARK[x] in rx.text and 'class="active"' in rx.text, f"HTTP {rx.status_code}")
     check(f"/ops/{x} does not contain the key", KEY not in rx.text)
 check("an unknown ops page is a 404", c.get("/ops/nope").status_code == 404)
+ops.STATS.record("/tenders/123", 200, 5200.0)
+ops.STATS.record("/tenders/124", 200, 120.0)
+slow = c.get("/api/ops").json()["fel"]["recent_slow"]
+check("a slow request is listed by path, a fast one not", [x["path"] for x in slow] == ["/tenders/123"], str(slow))
+check("…and /ops/fel shows it", "Långsamma anrop" in c.get("/ops/fel").text)
 r = c.get("/api/ops")
 check("/api/ops answers", r.status_code == 200)
 body = r.text

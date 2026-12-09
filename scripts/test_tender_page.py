@@ -78,11 +78,24 @@ check("an unknown tender is a 404 for both", c.get("/tenders/999999/till-annonse
 c.get(f"/tenders/{tid}/till-annonsen", headers={"user-agent": "Googlebot/2.1"}, follow_redirects=False)
 
 print("\nCounted")
+# A crawler with a browser's name, following the links without running the page script.
+fake = {"user-agent": "Mozilla/5.0 (Windows NT 10.0) Chrome/120", "cf-connecting-ip": "198.51.100.9"}
+c.get(f"/tenders/{tid}/till-annonsen", headers=fake, follow_redirects=False)
+c.get(f"/tenders/{tid}/kalender.ics", headers=fake)
 conn = connect(DB)
 s = usage_summary(conn, days=1)
 conn.close()
-check("each action once, the crawler's not at all",
+check("before the visitor's browser has run the page script, nothing is counted", not s["actions"], str(s["actions"]))
+c.post("/api/seen", headers=H)
+conn = connect(DB)
+s = usage_summary(conn, days=1)
+conn.close()
+check("then each action once; the named crawler's and the scriptless one's not at all",
       s["actions"].get("source", {}).get("n") == 1 and s["actions"].get("calendar", {}).get("n") == 1, str(s["actions"]))
+robots = c.get("/robots.txt").text
+check("robots.txt keeps crawlers off the two action links",
+      "Disallow: /tenders/*/till-annonsen" in robots and "Disallow: /tenders/*/kalender.ics" in robots)
+check("…and the links say nofollow", 'rel="noopener nofollow"' in c.get(f"/tenders/{tid}", headers=H).text)
 check("/analytics shows them", "Gick vidare till annonsen" in c.get("/analytics", headers={"user-agent": "curl/8"}).text)
 
 print("\nA buyer the sources write another way")

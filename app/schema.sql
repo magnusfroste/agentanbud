@@ -260,6 +260,10 @@ CREATE INDEX IF NOT EXISTS idx_contracts_buyer ON contracts(buyer_key);
 CREATE INDEX IF NOT EXISTS idx_contracts_supplier ON contracts(supplier_key);
 CREATE INDEX IF NOT EXISTS idx_contracts_cpv ON contracts(cpv);
 CREATE INDEX IF NOT EXISTS idx_contracts_procurement ON contracts(procurement_id);
+-- A tender page's "Förra gången" (app/related.previous_awards) looks up the
+-- buyer by the name Upphandlingsmyndigheten writes: without this, every page
+-- view scanned all contracts.
+CREATE INDEX IF NOT EXISTS idx_contracts_buyer_name ON contracts(buyer_name, cpv);
 
 -- Every advertised procurement in Sweden, from every registered advertising
 -- database (scraper/uhm_notices.py): Upphandlingsmyndigheten's yearly open
