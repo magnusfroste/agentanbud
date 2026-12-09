@@ -34,7 +34,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Optional
 
-from app import seo
+from app import seo, swr
 
 LOG = logging.getLogger(__name__)
 
@@ -283,9 +283,6 @@ def _national(snap, b: dict, top: int, conn=None) -> Optional[dict]:
                         for k, n in b["nat_wins"].most_common(top)]}
 
 
-_SNAPSHOTS: dict = {}
-_LOCK = threading.Lock()
-_BUILDING: set = set()
 FRESH_S = 3600       # rebuilt in the background every hour regardless (deadlines
                      # are checked at query time, so this is only a backstop)
 MIN_REBUILD_S = 60   # and when the data changed, but not more than once a minute
@@ -299,58 +296,28 @@ def _path(conn) -> str:
     return conn.execute("PRAGMA database_list").fetchone()[2]
 
 
-def _rebuild(path: str) -> None:
-    from app.db import connect
-    try:
-        conn = connect(path)
-        try:
-            snap = _Snapshot(conn, _version(conn))
-        finally:
-            conn.close()
-        with _LOCK:
-            _SNAPSHOTS[path] = snap
-    except Exception:
-        LOG.exception("related snapshot rebuild failed")
-    finally:
-        with _LOCK:
-            _BUILDING.discard(path)
+def _build(conn) -> "_Snapshot":
+    return _Snapshot(conn, _version(conn))
+
+
+# Served at once from memory; rebuilt in the background when the tenders
+# change or every FRESH_S, one build at a time (app/swr.py).
+_CACHE = swr.Cached("related", _build, _version, max_age_s=FRESH_S, min_rebuild_s=MIN_REBUILD_S)
 
 
 def _snapshot(conn) -> _Snapshot:
-    """The current snapshot; the first one is built in the request, later ones
-    in the background while the old one keeps answering."""
-    path = _path(conn)
-    with _LOCK:
-        snap = _SNAPSHOTS.get(path)
-    if snap is None:
-        with _LOCK:
-            snap = _SNAPSHOTS.get(path)
-            if snap is None:
-                snap = _SNAPSHOTS[path] = _Snapshot(conn, _version(conn))
-        return snap
-    age = time.monotonic() - snap.built
-    if age >= FRESH_S or (age >= MIN_REBUILD_S and _version(conn) != snap.version):
-        with _LOCK:
-            if path not in _BUILDING:
-                _BUILDING.add(path)
-                threading.Thread(target=_rebuild, args=(path,), daemon=True, name="related-rebuild").start()
-    return snap
+    """The current snapshot: never built in a request while one exists."""
+    return _CACHE.get(conn)
 
 
 def warm(path: str) -> threading.Thread:
-    """Build the first snapshot in the background, so the first tender page
-    after a start does not pay for it (about 0.3 s at 24,000 tenders)."""
-    with _LOCK:
-        _BUILDING.add(path)
-    t = threading.Thread(target=_rebuild, args=(path,), daemon=True, name="related-warm")
-    t.start()
-    return t
+    """Build the first snapshot in the background after a start."""
+    return _CACHE.warm(path)
 
 
 def reset() -> None:
     """Forget every snapshot (tests change the data and look again at once)."""
-    with _LOCK:
-        _SNAPSHOTS.clear()
+    _CACHE.reset()
 
 
 def similar_open(conn, t: dict, limit: int = 5) -> list[dict]:

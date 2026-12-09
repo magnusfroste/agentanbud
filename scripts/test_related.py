@@ -110,13 +110,13 @@ check("samma ögonblicksbild igen, ingen ny byggs per sidvisning", related._snap
 add("Ny efter bilden", ["45331000"], 8)
 conn.commit()
 check("ny data under en minut: den gamla bilden används", related._snapshot(conn) is snap)
-snap.built -= related.MIN_REBUILD_S + 1
+related._CACHE._items[related._path(conn)].built -= related.MIN_REBUILD_S + 1
 check("efter en minut med ny data: gamla bilden svarar medan en ny byggs", related._snapshot(conn) is snap)
 for _ in range(100):
-    if related._SNAPSHOTS[related._path(conn)] is not snap:
+    if related._CACHE._items[related._path(conn)].value is not snap:
         break
     _t.sleep(0.02)
-check("…och den nya tar över", related._SNAPSHOTS[related._path(conn)] is not snap
+check("…och den nya tar över", related._CACHE._items[related._path(conn)].value is not snap
       and "Ny efter bilden" in [x["title"] for x in related.similar_open(conn, t, limit=10)])
 gone = add("Stänger om ett ögonblick", ["45331000"], 0.00002)
 conn.commit()
