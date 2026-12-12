@@ -206,6 +206,40 @@ def index_counts(conn, updated: Optional[str], now: Optional[datetime] = None) -
     return counts
 
 
+def sector_for_code(code: str) -> Optional[Hub]:
+    """The most specific industry page a CPV code (or code prefix) falls under:
+    VVS before Bygg for 4533."""
+    for hub in sorted(SECTORS, key=lambda h: -max(len(p) for p in h.match)):
+        if any(str(code).startswith(p) for p in hub.match):
+            return hub
+    return None
+
+
+def sectors_for_query(query: str, limit: int = 2) -> list[Hub]:
+    """Industry pages a search names through the CPV codes it names
+    (search.cpv_for_query), for a search with no hits: "fönsterputsning" →
+    Städ och fastighetsservice. A long compound with no code of its own is
+    tried by its start ("snöskoterleasing" → "snöskoter"). Its end is not
+    tried: "mätarinsamling" → "insamling" named blood collection and waste."""
+    from app.search import cpv_for_query
+    q = " ".join((query or "").casefold().split())
+    cands = [q]
+    if " " not in q and len(q) >= 9:
+        cands += [q[:k] for k in range(len(q) - 1, 5, -1)]
+    for c in cands:
+        codes = cpv_for_query(c)
+        if not codes:
+            continue
+        out = []
+        for code, _ in codes:
+            hub = sector_for_code(code)
+            if hub and hub not in out:
+                out.append(hub)
+        if out:
+            return out[:limit]
+    return []
+
+
 def hubs_for_tender(t: dict) -> list[Hub]:
     """The industry and county pages a tender belongs to, for links from it."""
     out = []
