@@ -150,11 +150,26 @@
     </div>
   </footer>
   <script>
-  /* Tells the statistics this is a browser that runs scripts, not a program
-     with a browser's name (app/browsers.py). Sends nothing but the request. */
+  /* Tells the statistics this is a person's browser, not a program with a
+     browser's name (app/browsers.py). Sends nothing but the request, and only
+     once the page has been visible for two seconds or the visitor scrolls,
+     clicks or types: a crawler that runs scripts loads a page and moves on,
+     and in December 2026 one counted as about a thousand visitors a day. */
   (function () {
-    try { if (navigator.sendBeacon && navigator.sendBeacon('/api/seen')) return; } catch (e) {}
-    try { fetch('/api/seen', { method: 'POST', keepalive: true }).catch(function () {}); } catch (e) {}
+    var sent = false, timer = null;
+    function send() {
+      if (sent) return; sent = true;
+      ['scroll', 'pointerdown', 'keydown', 'touchstart'].forEach(function (e) { removeEventListener(e, send, true); });
+      try { if (navigator.sendBeacon && navigator.sendBeacon('/api/seen')) return; } catch (e) {}
+      try { fetch('/api/seen', { method: 'POST', keepalive: true }).catch(function () {}); } catch (e) {}
+    }
+    function arm() {
+      clearTimeout(timer);
+      if (document.visibilityState === 'visible') timer = setTimeout(send, 2000);
+    }
+    ['scroll', 'pointerdown', 'keydown', 'touchstart'].forEach(function (e) { addEventListener(e, send, { capture: true, passive: true }); });
+    document.addEventListener('visibilitychange', arm);
+    arm();
   })();
   </script>
 </body>

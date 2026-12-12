@@ -39,7 +39,7 @@
     Kommer en besökare via en länk på en annan sajt sparar vi bara den
     sajtens domän, t.ex. "linkedin.com" — aldrig resten av adressen, som
     kan peka ut en profil, ett inlägg eller en sökning.
-    Varje sida skickar en tom signal när den har laddats, så att vi vet att
+    Varje sida skickar en tom signal när den har varit synlig i två sekunder eller när du scrollar eller klickar, så att vi vet att
     besöks-id:t hör till en webbläsare som kör JavaScript. Sidvisningar från
     program som bara uppger en webbläsares namn räknas sedan som crawlers.
     Signalen innehåller ingenting och sparas bara som dygnets besöks-id.
