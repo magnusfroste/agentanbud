@@ -8,8 +8,10 @@ about a thousand pages a day, one page per "visitor", and was counted as a
 thousand people (on 15 November 3,703 of them).
 
 What such a program does not do is run the page's JavaScript. Every page
-(web/templates/base.html) sends one empty POST to /api/seen when it has
-loaded; that marks the visitor id (app/visitors.py: a hash of the day's salt,
+(web/templates/base.html) sends one empty POST to /api/seen once it has been
+visible for two seconds or the visitor scrolls, clicks or types (a crawler
+that does run scripts loads the page and moves on: in December 2026 one
+still counted as about a thousand one-page visitors a day); that marks the visitor id (app/visitors.py: a hash of the day's salt,
 the address and the user agent) as a browser that runs scripts, for that day.
 
 Once a minute (app/ops.py) reclassify() looks at the human pageviews older

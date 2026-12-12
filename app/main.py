@@ -722,8 +722,54 @@ källas villkor gäller originalet; vi är en spegel som pekar vidare.
             request=request,
         )
 
+    # /dashboard aggregates every tender on each visit, 3-7 s on the server in
+    # December 2026 and the only page in the slow-request list. The figures move
+    # with the nightly sync and the day, so the page is rendered once per sync
+    # and day and served from memory; a new one is rendered in the background
+    # while the old one is served, and at most every DASHBOARD_TTL_S.
+    _dash = {"key": None, "html": None, "at": 0.0, "building": False}
+    _dash_lock = threading.Lock()
+    DASHBOARD_TTL_S = 900
+
+    def _dash_key(conn):
+        return (conn.execute("SELECT MAX(run_at) FROM sync_log WHERE status = 'ok'").fetchone()[0],
+                datetime.now(timezone.utc).strftime("%Y-%m-%d"))
+
+    def _dash_build(key) -> None:
+        from types import SimpleNamespace
+        try:
+            html = _dashboard_uncached(SimpleNamespace(url=SimpleNamespace(path="/dashboard"))).body.decode()
+            with _dash_lock:
+                _dash.update(key=key, html=html, at=_time.monotonic())
+        except Exception:
+            LOG.exception("dashboard render failed")
+        finally:
+            with _dash_lock:
+                _dash["building"] = False
+
     @app.get("/dashboard", include_in_schema=False)
     def dashboard(request: Request):
+        conn = connect(db)
+        try:
+            key = _dash_key(conn)
+        finally:
+            conn.close()
+        with _dash_lock:
+            html, fresh = _dash["html"], (_dash["key"] == key and _time.monotonic() - _dash["at"] < DASHBOARD_TTL_S)
+            start = html is not None and not fresh and not _dash["building"]
+            if start:
+                _dash["building"] = True
+        if start:
+            threading.Thread(target=_dash_build, args=(key,), daemon=True, name="dashboard-render").start()
+        if html is not None:
+            return HTMLResponse(html)
+        # Nothing rendered yet after a start: render it here, once.
+        _dash_build(key)
+        with _dash_lock:
+            html = _dash["html"]
+        return HTMLResponse(html) if html is not None else _dashboard_uncached(request)
+
+    def _dashboard_uncached(request):
         conn = connect(db)
         try:
             now = datetime.now(timezone.utc)
