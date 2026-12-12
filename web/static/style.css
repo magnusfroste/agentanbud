@@ -2900,3 +2900,24 @@ pre code {
 .connect-steps { padding-left: 1.1rem; margin: 0.5rem 0 0.75rem; }
 .connect-steps li { margin: 0.35rem 0; }
 .connect-steps code { font-size: 0.8rem; word-break: break-all; }
+
+/* === Web search: suggestions while typing, watch button, zero-hit help === */
+.suggest-wrap { position: relative; }
+.suggest-list {
+  position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 2px);
+  margin: 0; padding: 0.25rem 0; list-style: none;
+  background: var(--surface); border: 1px solid var(--border-2); border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+}
+.suggest-list a {
+  display: flex; justify-content: space-between; gap: 0.75rem;
+  padding: 0.4rem 0.7rem; color: var(--fg); font-size: 0.9rem;
+}
+.suggest-list a:hover, .suggest-list a:focus { background: var(--accent-soft); text-decoration: none; }
+.suggest-kind { color: var(--muted); font-size: 0.75rem; white-space: nowrap; }
+.btn.watch {
+  padding: 0.3rem 0.7rem; font-size: 0.85rem;
+  background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent);
+}
+.alt-searches { display: flex; flex-wrap: wrap; gap: 0.4rem; justify-content: center; }
+.alt-searches .chip { font-size: 0.9rem; padding: 0.3rem 0.7rem; border: 1px solid var(--border-2); }

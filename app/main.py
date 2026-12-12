@@ -10,6 +10,7 @@ import subprocess
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import urlencode
 from typing import Optional
 
 # Set up logging early — used by the mcp_http import try/except below
@@ -1291,7 +1292,17 @@ källas villkor gäller originalet; vi är en spegel som pekar vidare.
             from urllib.parse import urlencode
             _fq = {k: v for k, v in (("q", q), ("cpv", cpv), ("authority", authority)) if v}
             feed_qs = ("?" + urlencode(_fq)) if _fq else ""
+            # Nothing open matched: other words for the same thing that do find
+            # open tenders, as the MCP search already offers (mcp_server._suggestions).
+            alternatives = []
+            if total == 0 and q:
+                try:
+                    import mcp_server
+                    alternatives = [{"q": w, "n": n} for w, n in mcp_server._suggestions(conn, q)]
+                except Exception:
+                    LOG.exception("browse suggestions failed")
             return HTMLResponse(render("browse.html", closed_available=closed_available, feed_qs=feed_qs,
+                                       alternatives=alternatives,
                                        q=q, source=source,
                                        authority=authority, cpv=cpv, status=status, sort=sort,
                                        total=total, tenders=items, page=page, pages=pages,
@@ -1338,6 +1349,37 @@ källas villkor gäller originalet; vi är en spegel som pekar vidare.
             conn.close()
         return Response(body, media_type="text/calendar; charset=utf-8",
                         headers={"Content-Disposition": f'attachment; filename="upphandling-{tid}.ics"'})
+
+    @app.get("/api/suggest", include_in_schema=False)
+    def api_suggest(q: str = Query(default="", max_length=80)):
+        """Suggestions while typing in the search box: buyers, industries and
+        counties whose names contain what was typed, as links. From memory
+        (the related snapshot and app/hubs.py), never a database scan."""
+        term = " ".join(q.casefold().split())
+        if len(term) < 2:
+            return {"items": []}
+        items = []
+        for h in list(hubs.SECTORS) + list(hubs.COUNTIES):
+            if term in h.name.casefold():
+                items.append({"label": h.name, "kind": "Bransch" if h.kind == "bransch" else "Län",
+                              "url": h.path})
+        conn = connect(db)
+        try:
+            snap = related._snapshot(conn, wait=False)
+        finally:
+            conn.close()
+        if snap is not None:
+            buyers = []
+            for b in snap.buyers.values():
+                name = b.get("name") or ""
+                n = name.casefold()
+                if b["notices"] and term in n:
+                    buyers.append((not n.startswith(term), -b["notices"], name, b.get("slug")))
+            for _, _, name, slug in sorted(buyers)[:6]:
+                # Its page where it has one, else its open tenders.
+                url = f"/kopare/{slug}" if slug else "/browse?" + urlencode({"authority": name})
+                items.append({"label": name, "kind": "Köpare", "url": url})
+        return {"items": items[:8]}
 
     @app.get("/tenders/{tid}", include_in_schema=False)
     def tender_detail(tid: int, request: Request):
