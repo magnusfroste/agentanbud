@@ -26,7 +26,7 @@
 
   <div class="hero-cta">
     <a href="/browse" class="btn primary large">Utforska upphandlingar →</a>
-    <a href="/agenter" class="btn accent large">🤖 Anslut din agent</a>
+    <a href="#anslut" class="btn accent large">🤖 Anslut din AI-assistent</a>
   </div>
 
   <!-- Stadshus-illustration (pure SVG, sommar) -->
@@ -166,6 +166,35 @@
     </p>
   </div>
 </section>
+
+<!-- CONNECT AN AGENT: the use that grows (MCP calls doubled in two weeks, December 2026) -->
+<section class="connect-agent" id="anslut">
+  <h2>Fråga din AI-assistent om upphandlingar</h2>
+  <p class="muted">Lägg till Agentanbud i Claude, ChatGPT, Cursor eller Codex på en minut. Gratis, ingen nyckel. Sedan kan du fråga t.ex.
+    <em>"Vilka IT-upphandlingar i Västra Götaland stänger nästa vecka?"</em> eller <em>"Vem brukar vinna städupphandlingar hos Region Halland?"</em></p>
+  <div class="connect-url">
+    <code id="mcp-url">https://www.agentanbud.se/mcp</code>
+    <button class="btn accent small" type="button" data-copy="https://www.agentanbud.se/mcp">📋 Kopiera adressen</button>
+  </div>
+  <ul class="connect-steps">
+    <li><strong>Claude</strong> (claude.ai och appen): Inställningar → Connectors → <em>Add custom connector</em> → klistra in adressen.</li>
+    <li><strong>ChatGPT</strong> (Plus och uppåt): Settings → Apps → Advanced → Developer mode → ny app med adressen, ingen autentisering.</li>
+    <li><strong>Claude Code</strong>: <code>claude mcp add --transport http agentanbud https://www.agentanbud.se/mcp</code>
+      <button class="btn ghost small" type="button" data-copy="claude mcp add --transport http agentanbud https://www.agentanbud.se/mcp">Kopiera</button></li>
+    <li><strong>Cursor, Codex, VS Code m.fl.</strong>: <a href="/agenter#mcp">färdiga inställningar →</a></li>
+  </ul>
+  <p class="muted small">20 verktyg: sök, sista anbudsdagar, vem som brukar vinna, köpare och leverantörer, väntade upphandlingar och bevakning via RSS. <a href="/agenter">Allt om agenter →</a></p>
+</section>
+<script>
+  document.querySelectorAll('.connect-agent [data-copy]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var t = b.getAttribute('data-copy'), label = b.textContent;
+      (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () {
+        b.textContent = 'Kopierad ✓'; setTimeout(function () { b.textContent = label; }, 1500);
+      }).catch(function () { window.prompt('Kopiera:', t); });
+    });
+  });
+</script>
 
 <!-- KPIs / live stats -->
 {% if total %}
@@ -313,7 +342,7 @@
         </svg>
       </div>
       <strong>AI-native</strong>
-      <p>MCP-server med 16 verktyg för Claude, Codex, Antigravity, Cursor m.fl. Anslut med en URL — din agent kan söka, matcha och bevaka upphandlingar direkt.</p>
+      <p>MCP-server med 20 verktyg för Claude, ChatGPT, Codex, Cursor m.fl. Anslut med en URL — din agent kan söka, matcha och bevaka upphandlingar direkt.</p>
     </div>
     <div class="why-card">
       <div class="why-icon-wrap">
