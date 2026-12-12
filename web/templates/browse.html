@@ -186,6 +186,20 @@
       {% endif %}
       <a href="/browse" class="btn ghost">Återställ filter</a>
       {% endif %}
+      {% if q and (sector_hint or sector_counts) %}
+      <div class="zero-sectors">
+        {% if sector_hint %}
+        <p class="muted">Branschen sökningen hör till:</p>
+        <p class="alt-searches">{% for h in sector_hint %}<a href="{{ h.path }}" class="chip">{{ h.name }}{% if sector_counts.get(h.path) %} <span class="muted">({{ sector_counts[h.path] }} öppna)</span>{% endif %}</a> {% endfor %}</p>
+        {% endif %}
+        {% if sector_counts %}
+        <details{% if not sector_hint %} open{% endif %}>
+          <summary class="muted">{{ "Eller bläddra" if sector_hint else "Bläddra" }} per bransch</summary>
+          <p class="alt-searches small">{% for h in sectors if h not in sector_hint %}<a href="{{ h.path }}" class="chip">{{ h.name }}{% if sector_counts.get(h.path) %} <span class="muted">({{ sector_counts[h.path] }})</span>{% endif %}</a> {% endfor %}</p>
+        </details>
+        {% endif %}
+      </div>
+      {% endif %}
     </div>
     {% endif %}
   

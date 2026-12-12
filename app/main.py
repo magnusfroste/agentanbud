@@ -1301,8 +1301,18 @@ källas villkor gäller originalet; vi är en spegel som pekar vidare.
                     alternatives = [{"q": w, "n": n} for w, n in mcp_server._suggestions(conn, q)]
                 except Exception:
                     LOG.exception("browse suggestions failed")
+            # …and the industry pages: the one the search names, if any, and
+            # all of them to browse ("mlops" names no code, but IT is a click).
+            sector_hint, sector_counts = [], {}
+            if total == 0 and q:
+                try:
+                    sector_hint = hubs.sectors_for_query(q)
+                    sector_counts = hubs.index_counts(conn, mcp_shared.data_freshness(conn)["updated_at"])
+                except Exception:
+                    LOG.exception("browse sector hint failed")
             return HTMLResponse(render("browse.html", closed_available=closed_available, feed_qs=feed_qs,
-                                       alternatives=alternatives,
+                                       alternatives=alternatives, sector_hint=sector_hint,
+                                       sector_counts=sector_counts, sectors=hubs.SECTORS,
                                        q=q, source=source,
                                        authority=authority, cpv=cpv, status=status, sort=sort,
                                        total=total, tenders=items, page=page, pages=pages,

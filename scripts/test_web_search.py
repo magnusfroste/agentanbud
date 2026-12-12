@@ -37,10 +37,11 @@ DB = tempfile.mktemp(suffix=".db")
 c = TestClient(m.create_app(DB), base_url="https://testserver")
 mcp_server.DB_PATH = DB
 conn = connect(DB)
-for i, (title, buyer) in enumerate([("Parkeringsövervakning", "Region Halland"),
-                                    ("Städning av skolor", "Hallsbergs kommun")]):
+for i, (title, buyer, cpv) in enumerate([("Parkeringsövervakning", "Region Halland", "98351000"),
+                                         ("Städning av skolor", "Hallsbergs kommun", "90911000"),
+                                         ("Fönsterputs", "Hallsbergs kommun", "90911300")]):
     upsert_tender(conn, {"source_system": "mercell", "source_id": str(i), "tender_url": "https://example.invalid",
-                         "title": title, "authority": buyer, "cpv_codes": ["98351000"],
+                         "title": title, "authority": buyer, "cpv_codes": [cpv],
                          "deadline": "2099-01-01", "published_at": "2026-11-01", "description": "",
                          "value": None, "procedure": None, "contract_type": None, "document_type": None,
                          "region": "Hallands län", "raw_json": "{}"})
@@ -81,7 +82,31 @@ check("the real thing answers without error",
       c.get("/browse", params={"q": "parking enforcement"}, headers=H).status_code == 200)
 check("and the search can be watched", "/kalender.ics?q=" in html)
 html = c.get("/browse", params={"q": "zzqxyy"}, headers=H).text
-check("no other word: just the advice", "Prova ett bredare" in html and "alt-searches" not in html)
+check("no other word: just the advice", "Prova ett bredare" in html and "Prova:" not in html)
+
+print("Industries on zero hits")
+from app import hubs  # noqa: E402
+names = lambda q: [h.slug for h in hubs.sectors_for_query(q)]  # noqa: E731
+check("a word naming a code names its industry", names("fönsterputsning") == ["stad"], names("fönsterputsning"))
+check("…the most specific one (VVS, not Bygg)", hubs.sector_for_code("45331000").slug == "vvs")
+check("a compound by its start", "fordon" in names("snöskoterleasing"), names("snöskoterleasing"))
+check("not by its end (\"insamling\" is blood and waste)", names("mätarinsamling") == [], names("mätarinsamling"))
+check("a word naming no code, nothing", names("mlops") == [])
+html = c.get("/browse", params={"q": "mlops"}, headers=H).text
+check("no industry named: every industry to browse, open", "<details open>" in html
+      and "/upphandlingar/bransch/it" in html, html[html.find('zero-sectors'):][:400])
+mcp_server._suggestions = lambda conn, q, limit=4: []
+real_sq = hubs.sectors_for_query
+hubs.sectors_for_query = lambda q, limit=2: [hubs.find("bransch", "stad")]
+html = c.get("/browse", params={"q": "qqxyzw"}, headers=H).text
+hubs.sectors_for_query = real_sq
+mcp_server._suggestions = real
+check("an industry named: it first, the rest folded away", "Branschen sökningen hör till" in html
+      and "<details>" in html and html.find("/upphandlingar/bransch/stad") < html.find("<details>"),
+      html[html.find('zero-sectors'):][:400])
+check("…with its open count", "(2 öppna)" in html, html[html.find('zero-sectors'):][:400])
+html = c.get("/browse", params={"q": "städning"}, headers=H).text
+check("results: no industry list", "zero-sectors" not in html)
 
 print("Results")
 html = c.get("/browse", params={"q": "städning"}, headers=H).text

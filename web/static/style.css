@@ -2921,3 +2921,6 @@ pre code {
 }
 .alt-searches { display: flex; flex-wrap: wrap; gap: 0.4rem; justify-content: center; }
 .alt-searches .chip { font-size: 0.9rem; padding: 0.3rem 0.7rem; border: 1px solid var(--border-2); }
+.zero-sectors { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--border); }
+.zero-sectors summary { cursor: pointer; margin-bottom: 0.5rem; }
+.alt-searches.small .chip { font-size: 0.8rem; padding: 0.2rem 0.55rem; }
