@@ -113,9 +113,12 @@ def parse_list(page: str) -> list[dict]:
             r'\s*-\s*(.*?)<small class="text-muted">(.*?)</small>', block, re.S)
         if not m:
             continue
-        info = re.search(r'</p>\s*<small>\s*(.*?)</small>', block, re.S)
+        # The line under the title: after a </p> until about 19 October 2026,
+        # after an </h2> (with a "ny" badge inside it) since.
+        info = re.search(r'</(?:p|h\d)>\s*<small>\s*(.*?)</small>', block, re.S)
         info_text = _text(info.group(1)) if info else ""
-        deadline = re.search(r"Sista anbudsdag(?:en)? är (\d{4}-\d{2}-\d{2})", info_text)
+        # "Svar senast är" on an RFI.
+        deadline = re.search(r"(?:Sista anbudsdag(?:en)?|Svar senast) är (\d{4}-\d{2}-\d{2})", info_text)
         shown = re.search(r"visas mellan (\d{4}-\d{2}-\d{2})", info_text)
         place = re.search(r"Utförandeort (.+?)\.?$", info_text)
         rows.append({
@@ -234,10 +237,12 @@ def run(db_path: str) -> int:
         with httpx.Client(headers={"User-Agent": _user_agent()}, timeout=60,
                           follow_redirects=True) as client:
             seen = set()
+            undated = 0
             for row in walk_list(client):
                 if row["pid"] in seen:
                     continue
                 seen.add(row["pid"])
+                undated += not row["published"]
                 if row["kind"] not in KEEP_KINDS:
                     skipped_kind += 1
                     continue
@@ -281,7 +286,16 @@ def run(db_path: str) -> int:
             return 0
         msg = (f"kommersannons.se: {written} sparade, {skipped_dup} fanns redan i annan källa, "
                f"{skipped_kind} efterannonser hoppades över")
-        log_sync(conn, source="kommersannons", status="ok", count=written, message=msg)
+        status = "ok"
+        if undated == len(seen):
+            # Every row has the line "annonsen visas mellan …": none read means
+            # the list page changed. From about 19 October to 13 December 2026
+            # it did, the runs said "ok", and every notice lost its date,
+            # region and list deadline. Not "ok" warns on /ops.
+            status = "warning"
+            msg += (". Varning: inget publiceringsdatum lästes på listsidan – "
+                    "sajten har troligen ändrat utseende")
+        log_sync(conn, source="kommersannons", status=status, count=written, message=msg)
         LOG.info(msg)
         return written
     except Exception as exc:

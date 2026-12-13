@@ -25,6 +25,16 @@ LIST_PAGE = """
 <a href="NoticeOverview.aspx?ProcurementId=65758"><span class="text-uppercase">TN 2025/863</span></a>
  - Rörinspektion <small class="text-muted">Efterannons</small>
 </p> <small> Sista anbudsdagen är 2025-05-30, annonsen visas mellan 2026-10-06 och 2026-11-05. Utförandeort Skåne län. </small></div></div>
+<div class="row mt-4"> <div class="col-md-8 text-break"> <h2 class="mb-0 h4">
+<a href="NoticeOverview.aspx?ProcurementId=74522"><span class="text-uppercase">KS 2026/0536</span></a>
+ - RFI Ärendehanteringssystem <small class="text-muted">Rfi</small>
+<div id="ctl00_ctl00_content_Content_rNotices_ctl04_pNewNotice" class="badge bg-warning text-dark">
+	ny
+</div>
+</h2>
+<small>
+ Svar senast är 2027-01-18, annonsen visas mellan 2026-12-11 och 2027-01-18. Utförandeort Sverige, Stockholms län.
+</small></div></div>
 <div class="col-2 fw-bold text-center"> 3 / 20 </div>
 <input type="hidden" name="__VIEWSTATE" id="__VIEWSTATE" value="abc&amp;123" />
 """
@@ -67,16 +77,20 @@ def check(name, got, want):
 
 print("Listsidan")
 rows = k.parse_list(LIST_PAGE)
-check("två rader", len(rows), 2)
+check("tre rader", len(rows), 3)
 check("titel, entiteter avkodade", rows[0]["title"], "Upphandling av Byggentreprenad & process")
 check("annonstyp", rows[0]["kind"], "Meddelande om upphandling")
 check("deadline-datum", rows[0]["deadline_date"], "2026-11-16")
 check("'Sista anbudsdagen' (efterannons) läses också", rows[1]["deadline_date"], "2025-05-30")
 check("publicerad = visas från", rows[0]["published"], "2026-10-06")
 check("region utan avslutande punkt", rows[0]["region"], "Västra Götalands län")
+check("sidan sedan oktober 2026 (</h2> och en ny-etikett): publicerad", rows[2]["published"], "2026-12-11")
+check("…ort", rows[2]["region"], "Sverige, Stockholms län")
+check("…'Svar senast' på en RFI är dess sista dag", rows[2]["deadline_date"], "2027-01-18")
+check("…typen utan ny-etiketten", rows[2]["kind"], "Rfi")
 check("sidposition", k.page_position(LIST_PAGE), (3, 20))
 check("viewstate avkodad för postback", k.hidden_fields(LIST_PAGE)["__VIEWSTATE"], "abc&123")
-check("efterannonser behålls inte", [r["kind"] in k.KEEP_KINDS for r in rows], [True, False])
+check("efterannonser behålls inte", [r["kind"] in k.KEEP_KINDS for r in rows], [True, False, True])
 
 print("\nDetaljsidan — tre layouter")
 d = k.parse_detail(DETAIL_CALL)
