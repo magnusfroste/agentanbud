@@ -39,7 +39,8 @@ rows = [("mercell", "1", "Städning av skolor 2024", "Hallsbergs kommun", "2024-
         ("mercell", "2", "Städning av förskolor", "Hallsbergs kommun", "2099-01-01"),
         ("mercell", "3", "Fönsterputs", "Örebro kommun", "2099-02-01"),
         ("ted_awards", "4", "Städtjänster", "Hallsbergs kommun", None),
-        ("mercell", "5", "Lokalvård", "Lindesbergs kommun", "2099-03-01")]
+        ("mercell", "5", "Lokalvård", "Lindesbergs kommun", "2099-03-01"),
+        ("ted", "6", "Lokalvård", "Lindesbergs kommun, LINDESBERG", "2099-03-01")]
 for src, sid, title, buyer, deadline in rows:
     upsert_tender(conn, {"source_system": src, "source_id": sid, "tender_url": "https://example.invalid",
                          "title": title, "authority": buyer, "cpv_codes": ["90911200"],
@@ -62,9 +63,10 @@ html = page("1")
 top = html[:html.find("I korthet")]
 check("says it is closed, before the details", "Den här upphandlingen är stängd" in top)
 check("lists open ones at the top", f'href="/tenders/{ids["2"]}"' in top, top[-1500:])
+check("one notice on two sources is listed once", top.count(">Lokalvård<") == 1, top.count(">Lokalvård<"))
 check("…not itself", f'href="/tenders/{ids["1"]}"' not in top)
 check("the buyer's open ones", "1 öppna hos Hallsbergs kommun" in top, top[-1200:])
-check("the industry's open ones", "/upphandlingar/bransch/stad" in top and "3 öppna inom Städ" in top, top[-1200:])
+check("the industry's open ones", "/upphandlingar/bransch/stad" in top and "4 öppna inom Städ" in top, top[-1200:])
 check("watch the buyer", "kalender.ics?authority=Hallsbergs%20kommun" in top)
 check("…once on the page, not again further down", html.count("🔔 Bevaka köparen") == 1)
 
