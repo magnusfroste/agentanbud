@@ -158,3 +158,37 @@
     });
   }
 })();
+
+/* Suggestions while typing in a search box (input[data-suggest] names its
+   list): buyers, industries and counties as links, from /api/suggest. */
+(function () {
+  document.querySelectorAll('input[data-suggest]').forEach(function (input) {
+    var list = document.getElementById(input.getAttribute('data-suggest'));
+    if (!list) return;
+    var timer = null, last = '';
+    function close() { list.hidden = true; input.setAttribute('aria-expanded', 'false'); }
+    function show(items) {
+      list.innerHTML = '';
+      items.forEach(function (it) {
+        var li = document.createElement('li'), a = document.createElement('a');
+        a.href = it.url; a.setAttribute('role', 'option');
+        a.textContent = it.label;
+        var k = document.createElement('span'); k.className = 'suggest-kind'; k.textContent = it.kind;
+        a.appendChild(k); li.appendChild(a); list.appendChild(li);
+      });
+      list.hidden = !items.length; input.setAttribute('aria-expanded', items.length ? 'true' : 'false');
+    }
+    input.addEventListener('input', function () {
+      clearTimeout(timer);
+      var q = input.value.trim();
+      if (q.length < 2) { close(); return; }
+      timer = setTimeout(function () {
+        if (q === last) return; last = q;
+        fetch('/api/suggest?q=' + encodeURIComponent(q)).then(function (r) { return r.json(); })
+          .then(function (d) { if (input.value.trim() === q) show(d.items || []); }).catch(close);
+      }, 200);
+    });
+    input.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+    document.addEventListener('click', function (e) { if (!list.contains(e.target) && e.target !== input) close(); });
+  });
+})();
