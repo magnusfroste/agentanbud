@@ -68,6 +68,15 @@ check("the source by name", ">Mercell<" in card and ">mercell<" not in card)
 check("no internal labels", ">Contract<" not in card and ">open<" not in card)
 check("LOV: ansökan löpande", "Ansökan löpande" in lov and ">Löpande<" in lov, lov[:800])
 
+print("Search page filters")
+html = c.get("/browse", params={"q": "tak"}, headers=H).text
+check("the other filters fold under 'Fler filter'", 'id="filter-more"' in html and 'class="filter-rest"' in html)
+check("…closed when none is set", 'aria-expanded="false"' in html[html.find('id="filter-more"') - 200:])
+html = c.get("/browse", params={"q": "tak", "source": "mercell", "sort": "newest"}, headers=H).text
+check("…open, with their number, when some are", 'class="filter-rest open"' in html and "Fler filter (2)" in html)
+check("Enter searches from the search box (type=search)",
+      'type="search" id="f-q"' in html and 'input[type="search"].filter-input' in html)
+
 print()
 print("FAIL" if failures else "OK")
 sys.exit(1 if failures else 0)

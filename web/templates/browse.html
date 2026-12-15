@@ -12,12 +12,20 @@
     <div class="filter-group">
       <label for="f-q">Sök</label>
       <div class="suggest-wrap">
-        <input type="text" id="f-q" name="q" value="{{ q }}" placeholder="IT-konsult, solcell, städning…" class="filter-input" autocomplete="off"
+        <input type="search" id="f-q" name="q" value="{{ q }}" placeholder="IT-konsult, solcell, städning…" class="filter-input" autocomplete="off" enterkeyhint="search"
                role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggest-list" data-suggest="suggest-list" />
         <ul id="suggest-list" class="suggest-list" role="listbox" hidden></ul>
       </div>
       <span class="filter-hint">Tryck <kbd>Enter</kbd> för att söka</span>
     </div>
+
+    {# On a phone the filters come first, folded under the search box: the
+       search is what people change, the rest a tap away. Open when one is set. #}
+    {% set n_filters = [source, authority, cpv, status if status not in ('', 'open') else '', sort if sort not in ('', 'deadline') else '']|select|list|length %}
+    <button type="button" class="filter-more" id="filter-more" aria-expanded="{{ 'true' if n_filters else 'false' }}" aria-controls="filter-rest">
+      Fler filter{% if n_filters %} ({{ n_filters }}){% endif %} <span aria-hidden="true">▾</span>
+    </button>
+    <div class="filter-rest{% if n_filters %} open{% endif %}" id="filter-rest">
 
     <div class="filter-group">
       <label for="f-source">Källa</label>
@@ -60,6 +68,7 @@
 
     <button class="btn primary" id="apply-filters">Tillämpa</button>
     <a href="/browse" class="btn ghost" id="reset-filters">Återställ</a>
+    </div>
   </aside>
 
   <!-- MAIN RESULTS -->
@@ -256,7 +265,7 @@
   // does a full page navigation — so pausing mid-word reloaded the page and
   // threw away keyboard focus, forcing a click back into the field for every
   // character. Typing must never navigate.
-  document.querySelectorAll('input[type="text"].filter-input').forEach(el => {
+  document.querySelectorAll('input[type="text"].filter-input, input[type="search"].filter-input').forEach(el => {
     el.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
@@ -281,6 +290,11 @@
 
   // Apply button (fallback)
   document.getElementById('apply-filters').addEventListener('click', applyFilters);
+  var more = document.getElementById('filter-more'), rest = document.getElementById('filter-rest');
+  if (more && rest) more.addEventListener('click', function () {
+    var open = rest.classList.toggle('open');
+    more.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
 
   // Export
   async function exportData(format) {
