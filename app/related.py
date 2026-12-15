@@ -350,11 +350,18 @@ def similar_open(conn, t: dict, limit: int = 5) -> list[dict]:
         if score:
             scored.append((-score, deadline, i))
     scored.sort()
-    out = []
-    for _, deadline, i in scored[:limit]:
+    out, seen = [], set()
+    for _, deadline, i in scored:
         title, authority, _, region, _, when = snap.items[i]
+        # One notice published on two sources (Mercell and TED) is listed once.
+        key = (" ".join((title or "").casefold().split()), seo._buyer(authority).casefold())
+        if key in seen:
+            continue
+        seen.add(key)
         out.append({"id": i, "title": title, "authority": authority, "region": region,
                     "deadline_text": when})
+        if len(out) >= limit:
+            break
     return out
 
 
