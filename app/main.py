@@ -1438,8 +1438,22 @@ källas villkor gäller originalet; vi är en spegel som pekar vidare.
                 previous = []
             buyer_name = seo._buyer(d.get("authority"))
             from urllib.parse import quote
+            # Most visitors from Google land on a closed notice or an award
+            # (307 of 384 in December 2026): the page leads them to what is
+            # open now, at the top, before what is past (detail.html).
+            award = d.get("source_system") == "ted_awards"
+            closed = award or (d["days_until"] is not None and d["days_until"] < 0)
+            hub_now = []
+            if closed:
+                try:
+                    counts = hubs.index_counts(conn, mcp_shared.data_freshness(conn)["updated_at"])
+                    hub_now = [{"name": h.name, "path": h.path, "open": counts.get(h.path, 0)}
+                               for h in hubs.hubs_for_tender(d) if counts.get(h.path)]
+                except Exception:
+                    LOG.exception("open counts failed for tender %s", tid)
             return HTMLResponse(render(
                 "detail.html", t=d, request=request, similar=similar, buyer=buyer, previous=previous,
+                closed=closed, award=award, hub_now=hub_now,
                 watch_q=quote(buyer_name) if buyer_name else "",
                 seo_title=seo.tender_title(d), seo_description=seo.tender_description(d),
                 related_hubs=hubs.hubs_for_tender(d),
