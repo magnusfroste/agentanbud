@@ -2924,3 +2924,15 @@ pre code {
 .zero-sectors { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--border); }
 .zero-sectors summary { cursor: pointer; margin-bottom: 0.5rem; }
 .alt-searches.small .chip { font-size: 0.8rem; padding: 0.2rem 0.55rem; }
+
+/* === Closed notice: what is open now, at the top === */
+.detail-open-now {
+  margin: 1rem 0 1.5rem; padding: 1rem 1.25rem;
+  background: var(--accent-soft); border: 1px solid var(--accent); border-radius: var(--radius);
+}
+.detail-open-now .open-now-lead { margin: 0 0 0.5rem; }
+.open-now-list { margin: 0 0 0.75rem; padding-left: 1.1rem; }
+.open-now-list li { margin: 0.3rem 0; }
+.open-now-list .muted { font-size: 0.85rem; }
+.open-now-more { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0; }
+.open-now-more .btn { font-size: 0.85rem; padding: 0.35rem 0.75rem; }
