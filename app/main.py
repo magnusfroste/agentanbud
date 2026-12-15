@@ -104,6 +104,7 @@ ADMIN_API_KEY = os.environ.get("ADMIN_API_KEY", "")
 # you fall into by forgetting one.
 ALLOW_OPEN_ADMIN = os.environ.get("ALLOW_OPEN_ADMIN", "").lower() in ("1", "true", "yes")
 ADMIN_QUERY_MAX_ROWS = 500
+ADMIN_QUERY_MAX_S = 10
 
 # Sync state — single concurrent run only
 _sync_lock = threading.Lock()
@@ -2616,15 +2617,30 @@ Detaljsidan återanvänds när listraden är oförändrad. ~3–4 min/körning."
             raise HTTPException(status_code=400, detail="single statement only")
         if sql.split(None, 1)[0].lower() not in ("select", "with"):
             raise HTTPException(status_code=400, detail="SELECT/WITH statements only")
+        # In a worker thread, never on the event loop: on 14 December 2026 a
+        # few heavy analysis queries here held the loop, every other request
+        # waited, and the watchdog restarted the app. And cut off after
+        # ADMIN_QUERY_MAX_S, so one cannot hold a thread and the database either.
+        return await run_in_threadpool(_admin_query_run, sql, params)
+
+    def _admin_query_run(sql: str, params: list):
+        import time as _time
         conn = connect(db)
+        deadline = _time.monotonic() + ADMIN_QUERY_MAX_S
         try:
             conn.execute("PRAGMA query_only = ON")
+            # Called every 10,000 SQLite steps; a non-zero answer interrupts.
+            conn.set_progress_handler(lambda: int(_time.monotonic() > deadline), 10_000)
             try:
                 cur = conn.execute(sql, params)
+                columns = [c[0] for c in cur.description or []]
+                rows = cur.fetchmany(ADMIN_QUERY_MAX_ROWS + 1)
             except Exception as exc:
+                if _time.monotonic() > deadline:
+                    raise HTTPException(status_code=400, detail=(
+                        f"query stopped after {ADMIN_QUERY_MAX_S} s: narrow it (by id or date) "
+                        "so the site is not slowed"))
                 raise HTTPException(status_code=400, detail=f"query failed: {exc}")
-            columns = [c[0] for c in cur.description or []]
-            rows = cur.fetchmany(ADMIN_QUERY_MAX_ROWS + 1)
             truncated = len(rows) > ADMIN_QUERY_MAX_ROWS
             return JSONResponse({
                 "columns": columns,
