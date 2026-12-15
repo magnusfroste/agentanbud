@@ -3009,3 +3009,13 @@ header.site nav { margin-left: auto; }
 }
 .browse-filters input[type=search] { min-width: 0; width: 100%; box-sizing: border-box; }
 .filter-more, .filter-more:hover, .filter-more:focus { background: none; }
+
+/* === Near-identical notices folded into one card (app/grouping.py) === */
+.tender-card-wrap { display: flex; flex-direction: column; }
+.tender-card-wrap > .tender-card { display: block; }
+.tender-card-wrap.grouped > .tender-card { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.tender-siblings {
+  margin: 0; padding: 0.55rem 1.25rem; font-size: 0.85rem; line-height: 1.6;
+  background: var(--surface-2); border: 1px solid var(--border); border-top: 0;
+  border-radius: 0 0 var(--radius) var(--radius);
+}

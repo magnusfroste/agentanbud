@@ -32,7 +32,7 @@ from .db import (
     record_post_event,
 )
 from .version import build_info, version_string, started_at
-from . import feeds, hubs, ops, related, renewals, seo, suppliers, usage_cache, visitors
+from . import feeds, grouping, hubs, ops, related, renewals, seo, suppliers, usage_cache, visitors
 from .insights import page_type, program_name, referrer_domain, REAL_SEARCH
 from .search import (build_match, match_subquery, like_floor_sql, like_pattern,
                      rank_order_sql)
@@ -1290,6 +1290,9 @@ källas villkor gäller originalet; vi är en spegel som pekar vidare.
                     except Exception:
                         item["cpv_codes_list"] = []
                 item["days_until"] = _parse_days_until(item.get("deadline"), now)
+            # One buyer's framework put out per town is one card, the towns
+            # as links under it (app/grouping.py).
+            items = grouping.group_similar(items)
 
             sources = conn.execute(
                 "SELECT source_system, COUNT(*) as count FROM tenders GROUP BY source_system ORDER BY count DESC"
