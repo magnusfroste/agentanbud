@@ -87,6 +87,7 @@
     {% if tenders %}
     <div class="tender-list">
       {% for t in tenders %}
+      <div class="tender-card-wrap{% if t.siblings %} grouped{% endif %}">
       <a class="tender-card" href="/tenders/{{ t.id }}">
         <div class="tender-card-header">
           <h3 class="tender-title">{{ t.title or "(utan titel)" }}</h3>
@@ -150,6 +151,13 @@
           </div>
         </div>
       </a>
+      {% if t.siblings %}
+      <p class="tender-siblings">
+        <span class="muted">+{{ t.siblings|length }} liknande från samma köpare, samma sista dag:</span>
+        {% for s in t.siblings %}<a href="/tenders/{{ s.id }}">{{ s.label }}</a>{% if not loop.last %} · {% endif %}{% endfor %}
+      </p>
+      {% endif %}
+      </div>
       {% endfor %}
     </div>
 
