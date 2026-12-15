@@ -13,7 +13,7 @@
       <label for="f-q">Sök</label>
       <div class="suggest-wrap">
         <input type="text" id="f-q" name="q" value="{{ q }}" placeholder="IT-konsult, solcell, städning…" class="filter-input" autocomplete="off"
-               role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggest-list" />
+               role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggest-list" data-suggest="suggest-list" />
         <ul id="suggest-list" class="suggest-list" role="listbox" hidden></ul>
       </div>
       <span class="filter-hint">Tryck <kbd>Enter</kbd> för att söka</span>
@@ -85,14 +85,14 @@
             {% if t.days_until < 0 %}
             <span class="badge badge-closed">Stängd</span>
             {% elif t.days_until <= 3 %}
-            <span class="badge badge-urgent">⚠️ {{ t.days_until }}d kvar</span>
+            <span class="badge badge-urgent">⚠️ {{ "Sista dagen idag" if t.days_until == 0 else t.days_until ~ (" dag kvar" if t.days_until == 1 else " dagar kvar") }}</span>
             {% elif t.days_until <= 7 %}
-            <span class="badge badge-soon">{{ t.days_until }}d kvar</span>
+            <span class="badge badge-soon">{{ t.days_until }} dagar kvar</span>
             {% else %}
-            <span class="badge badge-open">{{ t.days_until }}d kvar</span>
+            <span class="badge badge-open">{{ t.days_until }} dagar kvar</span>
             {% endif %}
           {% else %}
-          <span class="badge badge-unknown">Ingen deadline</span>
+          <span class="badge badge-unknown">{{ "Tilldelad" if t.source_system == "ted_awards" else "Löpande" if t.source_system == "lov" else "Sista dag ej angiven" }}</span>
           {% endif %}
         </div>
 
@@ -111,35 +111,33 @@
           <div class="tender-meta-row">
             {% if t.value %}
             <span class="tender-meta-item">
-              <svg class="icon-sm" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/></svg>
-              {{ "{:,}".format(t.value).replace(",", " ") }} SEK
+              <svg class="icon-sm" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/></svg>
+              {{ t.value|kr }}
             </span>
             {% endif %}
             <span class="tender-meta-item">
               <svg class="icon-sm" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-              Deadline: {{ t.deadline[:10] if t.deadline else "—" }}
+              {% if t.deadline %}Sista anbudsdag: {{ t.deadline|sv_date }}{% elif t.source_system == "lov" %}Ansökan löpande{% else %}Sista anbudsdag ej angiven{% endif %}
             </span>
             <span class="tender-meta-item">
               <svg class="icon-sm" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-              Publicerad: {{ t.published_at[:10] if t.published_at else "—" }}
+              Publicerad {{ t.published_at|sv_date if t.published_at else "—" }}
             </span>
           </div>
 
           <div class="tender-meta-row">
-            <span class="badge badge-source">{{ t.source_system }}</span>
-            {% if t.document_type and t.document_type not in ['', 'Contract Notice', 'Standard Notice'] %}
-            <span class="chip chip-doctype">{{ t.document_type }}</span>
-            {% endif %}
+            {# What it is, in words: the first CPV code's name ("Takarbeten"),
+               not its number or the source's internal types ("Contract", "open"). #}
+            {% set what = (t.cpv_codes_list or [])[0]|cpv_name if t.cpv_codes_list else "" %}
+            {% if what %}<span class="chip chip-what">{{ what }}</span>{% endif %}
+            <span class="badge badge-source">{{ t.source_system|source_name }}</span>
             {% if t.source_system == 'ted_awards' and t.tender_url %}
             <a href="{{ t.tender_url }}" target="_blank" rel="noopener"
                class="chip chip-winner"
                title="Vinnare visas på TED-sidan"
                onclick="event.stopPropagation(); event.preventDefault(); window.open(this.href, '_blank');">🏆 Se vinnare →</a>
             {% endif %}
-            {% if t.procedure %}<span class="chip">{{ t.procedure }}</span>{% endif %}
-            {% for cpv in (t.cpv_codes_list or [])[:3] %}
-            <span class="chip chip-cpv">{{ cpv }}</span>
-            {% endfor %}
+
           </div>
         </div>
       </a>
@@ -392,38 +390,5 @@
     if (e.key === 'Escape') closePanel();
   });
 
-</script>
-
-<script>
-/* Suggestions while typing: buyers, industries and counties as links (/api/suggest). */
-(function () {
-  var input = document.getElementById('f-q'), list = document.getElementById('suggest-list');
-  if (!input || !list) return;
-  var timer = null, last = '';
-  function close() { list.hidden = true; input.setAttribute('aria-expanded', 'false'); }
-  function show(items) {
-    list.innerHTML = '';
-    items.forEach(function (it) {
-      var li = document.createElement('li'), a = document.createElement('a');
-      a.href = it.url; a.setAttribute('role', 'option');
-      a.textContent = it.label;
-      var k = document.createElement('span'); k.className = 'suggest-kind'; k.textContent = it.kind;
-      a.appendChild(k); li.appendChild(a); list.appendChild(li);
-    });
-    list.hidden = !items.length; input.setAttribute('aria-expanded', items.length ? 'true' : 'false');
-  }
-  input.addEventListener('input', function () {
-    clearTimeout(timer);
-    var q = input.value.trim();
-    if (q.length < 2) { close(); return; }
-    timer = setTimeout(function () {
-      if (q === last) return; last = q;
-      fetch('/api/suggest?q=' + encodeURIComponent(q)).then(function (r) { return r.json(); })
-        .then(function (d) { if (input.value.trim() === q) show(d.items || []); }).catch(close);
-    }, 200);
-  });
-  input.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
-  document.addEventListener('click', function (e) { if (!list.contains(e.target) && e.target !== input) close(); });
-})();
 </script>
 {% endblock %}

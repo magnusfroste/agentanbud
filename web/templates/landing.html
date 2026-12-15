@@ -24,9 +24,23 @@
     Låt din AI-agent bevaka affärerna åt dig — eller sök direkt här på webben. Ingen inloggning, inga betalväggar.
   </p>
 
+  <form class="hero-search" action="/browse" method="get" role="search">
+    <div class="suggest-wrap">
+      <label for="hero-q" class="visually-hidden">Sök upphandlingar</label>
+      <input type="search" id="hero-q" name="q" placeholder="Sök upphandlingar…" autocomplete="off"
+             role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="hero-suggest" data-suggest="hero-suggest" />
+      <ul id="hero-suggest" class="suggest-list" role="listbox" hidden></ul>
+    </div>
+    <button type="submit" class="btn primary large">Sök</button>
+  </form>
+  <p class="hero-examples">Prova:
+    <a href="/browse?q=st%C3%A4dning">städning</a> ·
+    <a href="/browse?q=IT-konsult">IT-konsult</a> ·
+    <a href="/browse?q=solceller">solceller</a> ·
+    <a href="/upphandlingar">per bransch och län</a>
+  </p>
   <div class="hero-cta">
-    <a href="/browse" class="btn primary large">Utforska upphandlingar →</a>
-    <a href="#anslut" class="btn accent large">🤖 Anslut din AI-assistent</a>
+    <a href="#anslut" class="btn accent">🤖 Anslut din AI-assistent</a>
   </div>
 
   <!-- Stadshus-illustration (pure SVG, sommar) -->

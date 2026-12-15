@@ -156,6 +156,15 @@ def _bytes(n) -> str:
     return f"{n:.1f} TB"
 
 
+def _kr(value) -> str:
+    """5000000.0 → '5 000 000 kr' (a narrow no-break space between thousands)."""
+    try:
+        n = int(round(float(value)))
+    except (TypeError, ValueError):
+        return ""
+    return f"{n:,}".replace(",", "\u202f") + " kr"
+
+
 def _num(n) -> str:
     """Format int with thin-space thousands separator (Swedish style)."""
     return f"{int(n):,}".replace(",", " ")
@@ -284,6 +293,12 @@ def create_app(db_path: Optional[str] = None) -> FastAPI:
     env = Environment(loader=FileSystemLoader(str(TEMPLATE_DIR)), autoescape=True)
     env.filters["format_num"] = _num
     env.filters["bytes"] = _bytes
+    # Result cards in Swedish and in words (web/templates/browse.html):
+    # "8 januari 2027", "5 000 000 kr", "Takarbeten" for 45261000, "Mercell".
+    env.filters["sv_date"] = lambda iso: seo._swedish_date(iso) or ""
+    env.filters["kr"] = _kr
+    env.filters["cpv_name"] = lambda code: related.cpv_label(code) or ""
+    env.filters["source_name"] = lambda s: seo.SOURCE_NAMES.get(s or "", s or "")
     # Python builtins used in templates (Jinja doesn't expose these by default).
     env.globals.update(abs=abs, min=min, max=max)
     # Build stamp for the footer — lets anyone (including us) see which commit
