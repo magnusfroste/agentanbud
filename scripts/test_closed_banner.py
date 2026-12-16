@@ -81,6 +81,24 @@ html = page("2")
 check("no banner", "detail-open-now" not in html)
 check("its own watch button stays", "🔔 Bevaka köparen" in html)
 
+print("Banner links are counted")
+html = page("1")
+banner = html[html.find("detail-open-now"):html.find("I korthet")]
+check("the banner names its tender", f'data-banner-tid="{ids["1"]}"' in banner)
+check("each link says what it is", 'data-banner="similar"' in banner and 'data-banner="buyer"' in banner
+      and 'data-banner="watch"' in banner)
+check("the page script sends it", "data-banner-tid" in c.get("/static/app.js").text)
+for k in ("similar", "buyer", "bogus"):
+    r = c.post(f"/api/tenders/{ids['1']}/banner?k={k}", headers=H)
+    check(f"{k}: 204", r.status_code == 204, r.status_code)
+c.post(f"/api/tenders/{ids['1']}/banner?k=similar", headers={"user-agent": "Googlebot/2.1"})
+conn = connect(DB)
+got = sorted(r[0] for r in conn.execute(
+    "SELECT action FROM usage_log WHERE action LIKE 'click:banner-%' AND query = ?", (str(ids["1"]),)))
+conn.close()
+check("logged by kind, on the closed tender; unknown kinds and crawlers not",
+      got == ["click:banner-buyer", "click:banner-similar"], got)
+
 print()
 print("FAIL" if failures else "OK")
 sys.exit(1 if failures else 0)

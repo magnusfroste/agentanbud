@@ -66,25 +66,25 @@
 
   {% if closed %}
   <!-- OPEN NOW: most visitors from search engines land on a closed notice -->
-  <div class="detail-open-now">
+  <div class="detail-open-now" data-banner-tid="{{ t.id }}">
     <p class="open-now-lead"><strong>{% if award %}Den här upphandlingen är avgjord.{% else %}Den här upphandlingen är stängd.{% endif %}</strong>
       Det här går att lämna anbud på just nu:</p>
     {% if similar %}
     <ul class="open-now-list">
       {% for s in similar[:3] %}
-      <li><a href="/tenders/{{ s.id }}">{{ s.title or "(utan titel)" }}</a>
+      <li><a href="/tenders/{{ s.id }}" data-banner="similar">{{ s.title or "(utan titel)" }}</a>
         <span class="muted">· {{ s.authority or "—" }}{% if s.deadline_text %} · sista dag {{ s.deadline_text }}{% endif %}</span></li>
       {% endfor %}
     </ul>
     {% endif %}
     <p class="open-now-more">
-      {% if buyer and buyer.open %}<a href="{% if buyer.slug %}/kopare/{{ buyer.slug }}{% else %}/browse?authority={{ watch_q }}{% endif %}" class="btn">{{ buyer.open }} öppna hos {{ buyer.name }}</a>{% endif %}
-      {% for h in hub_now %}<a href="{{ h.path }}" class="btn">{{ h.open }} öppna {{ "i" if h.path.startswith("/upphandlingar/lan/") else "inom" }} {{ h.name }}</a>{% endfor %}
-      {% if similar|length > 3 %}<a href="#liknande" class="btn ghost">Fler liknande ({{ similar|length }})</a>{% endif %}
-      {% if watch_q %}<a href="/kalender.ics?authority={{ watch_q }}" class="btn ghost" title="Köparens nya upphandlingar i din kalender, utan konto">🔔 Bevaka köparen</a>{% endif %}
+      {% if buyer and buyer.open %}<a href="{% if buyer.slug %}/kopare/{{ buyer.slug }}{% else %}/browse?authority={{ watch_q }}{% endif %}" class="btn" data-banner="buyer">{{ buyer.open }} öppna hos {{ buyer.name }}</a>{% endif %}
+      {% for h in hub_now %}<a href="{{ h.path }}" class="btn" data-banner="{{ 'county' if h.path.startswith('/upphandlingar/lan/') else 'sector' }}">{{ h.open }} öppna {{ "i" if h.path.startswith("/upphandlingar/lan/") else "inom" }} {{ h.name }}</a>{% endfor %}
+      {% if similar|length > 3 %}<a href="#liknande" class="btn ghost" data-banner="more">Fler liknande ({{ similar|length }})</a>{% endif %}
+      {% if watch_q %}<a href="/kalender.ics?authority={{ watch_q }}" class="btn ghost" data-banner="watch" title="Köparens nya upphandlingar i din kalender, utan konto">🔔 Bevaka köparen</a>{% endif %}
     </p>
     {% if not similar and not (buyer and buyer.open) and not hub_now %}
-    <p class="muted"><a href="/browse">Sök bland alla öppna upphandlingar →</a></p>
+    <p class="muted"><a href="/browse" data-banner="browse">Sök bland alla öppna upphandlingar →</a></p>
     {% endif %}
   </div>
   {% endif %}

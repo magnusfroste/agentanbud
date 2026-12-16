@@ -192,3 +192,18 @@
     document.addEventListener('click', function (e) { if (!list.contains(e.target) && e.target !== input) close(); });
   });
 })();
+
+/* Links in the "open now" banner of a closed tender page: which kind was
+   followed, so its effect can be measured (POST /api/tenders/{id}/banner).
+   Sends the kind of link only, nothing about the visitor. */
+(function () {
+  var box = document.querySelector('[data-banner-tid]');
+  if (!box) return;
+  box.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a[data-banner]');
+    if (!a) return;
+    var url = '/api/tenders/' + box.getAttribute('data-banner-tid') + '/banner?k=' + encodeURIComponent(a.getAttribute('data-banner'));
+    try { if (navigator.sendBeacon && navigator.sendBeacon(url)) return; } catch (err) {}
+    try { fetch(url, { method: 'POST', keepalive: true }).catch(function () {}); } catch (err) {}
+  });
+})();
