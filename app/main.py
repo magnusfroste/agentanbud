@@ -1364,6 +1364,23 @@ källas villkor gäller originalet; vi är en spegel som pekar vidare.
         finally:
             conn.close()
 
+    BANNER_KINDS = {"similar", "buyer", "county", "sector", "more", "watch", "browse"}
+
+    @app.post("/api/tenders/{tid}/banner", include_in_schema=False)
+    def tender_banner_click(tid: int, request: Request, k: str = Query(default="", max_length=16)):
+        """A link in the "open now" banner of a closed tender page was
+        followed (detail.html, app.js): logged as click:banner-<kind> on the
+        closed tender, to measure whether the banner helps. Aggregate only."""
+        if k in BANNER_KINDS:
+            conn = connect(db)
+            try:
+                _log_action(request, conn, f"banner-{k}", tid)
+            except Exception:
+                LOG.exception("banner click logging failed")
+            finally:
+                conn.close()
+        return Response(status_code=204)
+
     @app.get("/tenders/{tid}/kalender.ics", include_in_schema=False)
     def tender_calendar(tid: int, request: Request):
         """The last day for bids of one tender, with a reminder three days before."""
