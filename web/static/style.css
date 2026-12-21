@@ -3019,3 +3019,19 @@ header.site nav { margin-left: auto; }
   background: var(--surface-2); border: 1px solid var(--border); border-top: 0;
   border-radius: 0 0 var(--radius) var(--radius);
 }
+
+/* === Veckan i branschen (weekly.html, weekly_index.html) === */
+.week-nav { margin: 0 0 0.5rem; }
+.week-list { margin: 0.25rem 0 0; padding-left: 1.25rem; line-height: 1.7; }
+.week-table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+.week-table th, .week-table td { text-align: left; padding: 0.5rem 0.6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+.week-table th { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 500; }
+.week-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.week-table td:first-child { white-space: nowrap; }
+@media (max-width: 700px) {
+  .week-table th:nth-child(5), .week-table td:nth-child(5) { display: none; }
+  .week-table td:first-child { white-space: normal; }
+}
+.table-wrap { overflow-x: auto; }
+.week-kpis { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+@media (max-width: 700px) { .week-kpis .kpi { padding: 0.8rem 0.9rem; } .week-kpis .kpi .v { font-size: 1.45rem; } }

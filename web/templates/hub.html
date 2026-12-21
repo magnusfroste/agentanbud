@@ -18,6 +18,7 @@
   <h1>Öppna upphandlingar {{ hub.phrase }}</h1>
   <p class="lead">{{ answer_text }}</p>
   {{ feed_links(hub.path) }}
+  {% if hub.kind == 'bransch' and week %}<p><a href="/veckan/{{ week }}/{{ hub.slug }}">Veckan {{ hub.phrase }}: vad som hände förra veckan →</a></p>{% endif %}
   {% if hub.kind == 'lan' %}
   <p class="muted small">Här finns upphandlingar som anger {{ hub.name }} som region (från Mercell och Kommersannons).
     EU-upphandlingar från TED anger bara köparens ort, som ofta är ett huvudkontor, och är därför inte med —

@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block head_extra %}<link rel="alternate" type="application/rss+xml" title="Veckan {{ hub.phrase }}" href="{{ hub.path }}/veckan.xml" />{% endblock %}
+{% block title %}Veckan {{ hub.phrase }}: {{ r.label }}{% endblock %}
+{% block description %}{{ answer_text[:300] }}{% endblock %}
+{% block og_title %}Veckan {{ hub.phrase }}: {{ r.label }}{% endblock %}
+{% block og_description %}{{ answer_text[:300] }}{% endblock %}
+
+{% block content %}
+<nav class="breadcrumb">
+  <a href="/">Agentanbud</a><span class="sep">/</span>
+  <a href="/veckan/{{ r.week }}">Veckan</a><span class="sep">/</span>
+  <span class="current">{{ hub.name }}</span>
+</nav>
+
+<section class="insight-section">
+  <p class="muted small week-nav">
+    {% if r.prev_week %}<a href="/veckan/{{ r.prev_week }}/{{ hub.slug }}">← Veckan innan</a>{% endif %}
+    {% if r.next_week %}{% if r.prev_week %} · {% endif %}<a href="/veckan/{{ r.next_week }}/{{ hub.slug }}">Veckan efter →</a>{% endif %}
+  </p>
+  <h1>Veckan {{ hub.phrase }}</h1>
+  <p class="muted">{{ r.label | capitalize }}{% if r.ongoing %} · pågår, uppdateras varje morgon{% endif %}</p>
+  <p class="lead">{{ answer_text }}</p>
+
+  <div class="kpis week-kpis">
+    <div class="kpi"><div class="v">{{ r.n_new }}</div><div class="l">Nya upphandlingar</div>
+      {% if not r.ongoing and r.trend.prev is not none %}{% set d = r.n_new - r.trend.prev %}
+      <div class="delta {{ 'up' if d > 0 else ('down' if d < 0 else '') }}">{{ change_text(r.n_new, r.trend.prev) }}</div>{% endif %}
+    </div>
+    {% if r.value_n %}<div class="kpi"><div class="v">{{ r.value_sum | kr }}</div><div class="l">Uppskattat värde ({{ r.value_n }} med värde)</div></div>{% endif %}
+    <div class="kpi"><div class="v">{{ r.n_awards }}</div><div class="l">Tilldelade avtal</div></div>
+    <div class="kpi"><div class="v">{{ r.n_pins }}</div><div class="l">Förhandsannonser</div></div>
+  </div>
+  <p class="muted small">Bevaka utan konto: <a href="{{ hub.path }}/veckan.xml" rel="alternate" type="application/rss+xml">RSS för veckan {{ hub.phrase }}</a>, en sammanfattning varje måndag.
+    · <a href="{{ hub.path }}">Alla öppna {{ hub.phrase }} just nu</a></p>
+</section>
+
+{% if r.new %}
+<section class="insight-section">
+  <h2>Nya upphandlingar{% if r.n_new > r.new|length %}, de {{ r.new|length }} största{% endif %}</h2>
+  <div class="cards">
+    {% for t in r.new %}
+    <a class="card-tender" href="/tenders/{{ t.id }}">
+      <div class="top-row"><h3>{{ t.title }}</h3></div>
+      <div class="meta">
+        <span>🏛️ {{ t.buyer }}</span>
+        {% if t.value %}<span>💰 {{ t.value | kr }}</span>{% endif %}
+        {% if t.deadline_text %}<span>⏳ Sista anbudsdag {{ t.deadline_text }}</span>{% endif %}
+      </div>
+    </a>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% if r.buyers %}
+<section class="insight-section">
+  <h2>Mest aktiva köpare</h2>
+  <ol class="week-list">{% for b in r.buyers %}<li>{% if b.slug %}<a href="/kopare/{{ b.slug }}">{{ b.name }}</a>{% else %}{{ b.name }}{% endif %} <span class="muted">({{ b.n }})</span></li>{% endfor %}</ol>
+</section>
+{% endif %}
+
+{% if r.awards %}
+<section class="insight-section">
+  <h2>Tilldelade avtal</h2>
+  {% if r.winners %}<p>Oftast vann: {% for w in r.winners %}{{ w.name }} ({{ w.n }}){% if not loop.last %} · {% endif %}{% endfor %}.</p>{% endif %}
+  <div class="cards">
+    {% for t in r.awards %}
+    <a class="card-tender" href="/tenders/{{ t.id }}">
+      <div class="top-row"><h3>{{ t.title }}</h3></div>
+      <div class="meta">
+        <span>🏛️ {{ t.buyer }}</span>
+        {% if t.winners %}<span>🏆 {{ t.winners | join(", ") }}</span>{% endif %}
+        {% if t.value %}<span>💰 {{ t.value | kr }}</span>{% endif %}
+      </div>
+    </a>
+    {% endfor %}
+  </div>
+  <p class="muted small">Tilldelningar från TED, alltså upphandlingar över EU:s tröskelvärden.</p>
+</section>
+{% endif %}
+
+{% if r.pins %}
+<section class="insight-section">
+  <h2>Förhandsannonser: det här kommer</h2>
+  <div class="cards">
+    {% for t in r.pins %}
+    <a class="card-tender" href="/tenders/{{ t.id }}">
+      <div class="top-row"><h3>{{ t.title }}</h3></div>
+      <div class="meta"><span>🏛️ {{ t.buyer }}</span></div>
+    </a>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% if r.expected %}
+<section class="insight-section">
+  <h2>Väntas upphandlas snart</h2>
+  <ul class="week-list">{% for x in r.expected %}<li>{{ x.title }} <span class="muted">· {{ x.buyer }}</span></li>{% endfor %}</ul>
+  <p><a href="/upphandlingar/vantas?bransch={{ hub.slug }}">Alla som väntas {{ hub.phrase }} →</a></p>
+</section>
+{% endif %}
+
+<section class="insight-section">
+  <h2>Samma vecka i andra branscher</h2>
+  <p>{% for h in siblings %}<a href="/veckan/{{ r.week }}/{{ h.slug }}">{{ h.name }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</p>
+  <p class="muted small">Räknat på publiceringsdatum, måndag till söndag. Samma upphandling i både Mercell och TED räknas en gång.</p>
+</section>
+{% endblock %}

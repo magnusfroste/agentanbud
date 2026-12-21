@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block head_extra %}<link rel="alternate" type="application/rss+xml" title="Veckan i branscherna" href="/veckan/feed.xml" />
+{% if not canonical_week %}<link rel="canonical" href="https://www.agentanbud.se/veckan/{{ week }}" />{% endif %}{% endblock %}
+{% block title %}Veckan i upphandlingarna: {{ label }}{% endblock %}
+{% block description %}{{ label | capitalize }}: {{ tot.n_new }} nya offentliga upphandlingar, {{ tot.n_awards }} tilldelade avtal och {{ tot.n_pins }} förhandsannonser i Sverige, bransch för bransch.{% endblock %}
+
+{% block content %}
+<nav class="breadcrumb">
+  <a href="/">Agentanbud</a><span class="sep">/</span>
+  <span class="current">Veckan</span>
+</nav>
+
+<section class="insight-section">
+  <p class="muted small week-nav">
+    {% if prev_week %}<a href="/veckan/{{ prev_week }}">← Veckan innan</a>{% endif %}
+    {% if next_week %}{% if prev_week %} · {% endif %}<a href="/veckan/{{ next_week }}">Veckan efter →</a>{% endif %}
+  </p>
+  <h1>Veckan i upphandlingarna</h1>
+  <p class="muted">{{ label | capitalize }}{% if ongoing %} · pågår, uppdateras varje morgon{% endif %}</p>
+  <p class="lead">Vad som hände på den offentliga marknaden, bransch för bransch: nya upphandlingar, vilka avtal som tilldelades och till vem, och förhandsannonser om vad som kommer. Varje vecka har en egen sida som ligger kvar.</p>
+  <div class="kpis week-kpis">
+    <div class="kpi"><div class="v">{{ tot.n_new }}</div><div class="l">Nya upphandlingar</div></div>
+    <div class="kpi"><div class="v">{{ tot.n_awards }}</div><div class="l">Tilldelade avtal</div></div>
+    <div class="kpi"><div class="v">{{ tot.n_pins }}</div><div class="l">Förhandsannonser</div></div>
+  </div>
+  <p class="muted small">Bevaka utan konto: <a href="/veckan/feed.xml" rel="alternate" type="application/rss+xml">RSS</a> med veckan i alla branscher, eller RSS för en bransch på dess sida.</p>
+</section>
+
+<section class="insight-section">
+  <h2>Per bransch</h2>
+  <div class="table-wrap">
+  <table class="week-table">
+    <thead><tr><th>Bransch</th><th class="num">Nya</th><th>Mot veckan innan</th><th class="num">Tilldelade</th><th>Störst</th></tr></thead>
+    <tbody>
+    {% for x in rows %}
+    <tr>
+      <td><a href="/veckan/{{ week }}/{{ x.hub.slug }}">{{ x.hub.name }}</a></td>
+      <td class="num">{{ x.n_new }}</td>
+      <td class="muted">{% if not ongoing and x.prev is not none %}{% set d = x.n_new - x.prev %}{{ ('+' if d > 0 else '') ~ d if d else '±0' }}{% endif %}</td>
+      <td class="num">{{ x.n_awards }}</td>
+      <td>{% if x.top %}<a href="/tenders/{{ x.top.id }}">{{ x.top.title | truncate(70) }}</a>{% if x.top.value %} <span class="muted">· {{ x.top.value | kr }}</span>{% endif %}{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="muted small">Räknat på publiceringsdatum, måndag till söndag. En upphandling kan höra till flera branscher. Samma upphandling i både Mercell och TED räknas en gång.</p>
+</section>
+
+<section class="insight-section">
+  <h2>Tidigare veckor</h2>
+  <ul class="week-list">{% for s, l in archive %}<li><a href="/veckan/{{ s }}">{{ l | capitalize }}</a></li>{% endfor %}</ul>
+</section>
+{% endblock %}

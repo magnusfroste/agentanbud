@@ -110,6 +110,7 @@
       <nav>
         <a href="/" class="{% set p=request.url.path if request else '' %}{% if p == '/' %}active{% endif %}">Hem</a>
         <a href="/browse" class="{% set p=request.url.path if request else '' %}{% if p.startswith('/browse') or p.startswith('/tenders') %}active{% endif %}">Sök</a>
+        <a href="/veckan" class="{% set p=request.url.path if request else '' %}{% if p.startswith('/veckan') %}active{% endif %}">Veckan</a>
         <a href="/agenter" class="{% set p=request.url.path if request else '' %}{% if p.startswith('/agenter') %}active{% endif %}">Anslut din agent</a>
         <a href="/kunskap" class="{% set p=request.url.path if request else '' %}{% if p.startswith('/kunskap') %}active{% endif %}">Kunskap</a>
         <a href="/dashboard" class="{% set p=request.url.path if request else '' %}{% if p.startswith('/dashboard') %}active{% endif %}">Insikter</a>

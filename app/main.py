@@ -8,7 +8,7 @@ import math
 import os
 import subprocess
 import threading
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlencode
 from typing import Optional
@@ -32,7 +32,7 @@ from .db import (
     record_post_event,
 )
 from .version import build_info, version_string, started_at
-from . import feeds, grouping, hubs, ops, related, renewals, seo, suppliers, usage_cache, visitors
+from . import feeds, grouping, hubs, ops, related, renewals, seo, suppliers, usage_cache, visitors, weekly
 from .insights import page_type, program_name, referrer_domain, REAL_SEARCH
 from .search import (build_match, match_subquery, like_floor_sql, like_pattern,
                      rank_order_sql)
@@ -597,6 +597,7 @@ källas villkor gäller originalet; vi är en spegel som pekar vidare.
             tenders = conn.execute(
                 "SELECT id, published_at FROM tenders ORDER BY id DESC"
             ).fetchall()
+            static_paths += weekly.sitemap_paths(conn)
         finally:
             conn.close()
 
@@ -1068,9 +1069,95 @@ källas villkor gäller originalet; vi är en spegel som pekar vidare.
         return HTMLResponse(render("expected.html", request=request, items=items, total=total, months=12,
                                    sector=sector, sectors=hubs.SECTORS, jsonld=[seo.jsonld(crumbs)]))
 
+    # ---- Veckan i branschen (app/weekly.py): what changed, week by week ----
+    def _weekly_feed(sectors: list, title: str, description: str, n_weeks: int = 8):
+        """RSS: one item per industry and finished week, newest first."""
+        from email.utils import format_datetime
+        from html import escape as _esc
+        conn = connect(db)
+        try:
+            items = []
+            for m in weekly.weeks()[:n_weeks]:
+                for hub in sectors:
+                    r = weekly.report(conn, hub, m)
+                    if not r["n_new"] and not r["n_awards"]:
+                        continue
+                    items.append((m, hub, r))
+        finally:
+            conn.close()
+        out = ['<?xml version="1.0" encoding="UTF-8"?>', '<rss version="2.0"><channel>',
+               f"<title>{_esc(title)}</title>", f"<link>{SITE_URL}/veckan</link>",
+               f"<description>{_esc(description)}</description>", "<language>sv</language>", "<ttl>360</ttl>"]
+        for m, hub, r in items:
+            url = f"{SITE_URL}/veckan/{r['week']}/{hub.slug}"
+            pub = datetime.combine(m + timedelta(days=7), datetime.min.time(), tzinfo=timezone.utc)
+            out += ["<item>", f"<title>{_esc(hub.name)}: {_esc(r['label'])}</title>", f"<link>{url}</link>",
+                    f'<guid isPermaLink="true">{url}</guid>', f"<pubDate>{format_datetime(pub)}</pubDate>",
+                    f"<description>{_esc(weekly.text(r))}</description>", "</item>"]
+        out.append("</channel></rss>")
+        return Response("\n".join(out), media_type="application/rss+xml; charset=utf-8",
+                        headers=feeds.CACHE_HEADERS)
+
+    @app.get("/veckan/feed.xml", include_in_schema=False)
+    def weekly_feed_all():
+        return _weekly_feed(list(hubs.SECTORS), "Agentanbud: veckan i branscherna",
+                            "Vad som hände i varje bransch vecka för vecka: nya upphandlingar, "
+                            "tilldelningar och förhandsannonser.", n_weeks=2)
+
+    @app.get("/veckan", include_in_schema=False)
+    @app.get("/veckan/{week}", include_in_schema=False)
+    def weekly_overview(request: Request, week: str = ""):
+        monday = weekly.parse(week) if week else weekly.latest_complete()
+        if monday is None or not weekly.available(monday):
+            raise HTTPException(404, "no such week")
+        if week and weekly.slug(monday) != week:
+            return RedirectResponse(f"/veckan/{weekly.slug(monday)}", status_code=301)
+        conn = connect(db)
+        try:
+            rows = weekly.overview(conn, monday)
+            tot = weekly.totals(conn, monday)
+        finally:
+            conn.close()
+        today_monday = weekly.monday_of(weekly.today_utc())
+        prev_m, next_m = monday - timedelta(days=7), monday + timedelta(days=7)
+        return HTMLResponse(render(
+            "weekly_index.html", request=request, rows=rows, tot=tot, monday=monday,
+            week=weekly.slug(monday), label=weekly.label(monday), ongoing=monday == today_monday,
+            canonical_week=bool(week),
+            prev_week=weekly.slug(prev_m) if prev_m >= weekly.ARCHIVE_START else None,
+            next_week=weekly.slug(next_m) if next_m <= today_monday else None,
+            archive=[(weekly.slug(m), weekly.label(m)) for m in weekly.weeks()[:12]],
+            change_text=weekly.change_text))
+
+    @app.get("/veckan/{week}/{slug}", include_in_schema=False)
+    def weekly_sector(request: Request, week: str, slug: str):
+        hub = hubs.find("bransch", slug)
+        monday = weekly.parse(week)
+        if not hub or monday is None or not weekly.available(monday):
+            raise HTTPException(404, "no such week")
+        if weekly.slug(monday) != week:
+            return RedirectResponse(f"/veckan/{weekly.slug(monday)}/{slug}", status_code=301)
+        conn = connect(db)
+        try:
+            r = weekly.report(conn, hub, monday)
+            if not r["ongoing"]:
+                r["expected"] = []
+            else:
+                r["expected"] = renewals.expected(conn, cpv=hub.match, within_months=6, limit=5)
+        finally:
+            conn.close()
+        text = weekly.text(r)
+        siblings = [h for h in hubs.SECTORS if h != hub]
+        return HTMLResponse(render("weekly.html", request=request, r=r, hub=hub, answer_text=text,
+                                   siblings=siblings, change_text=weekly.change_text))
+
     @app.get("/upphandlingar/{hub_kind}/{slug}/{kind}", include_in_schema=False)
     def hub_feed(hub_kind: str, slug: str, kind: str):
         hub = hubs.find(hub_kind, slug)
+        if hub and hub.kind == "bransch" and kind == "veckan.xml":
+            return _weekly_feed([hub], f"Agentanbud: veckan {hub.phrase}",
+                                f"Vad som hände {hub.phrase} vecka för vecka: nya upphandlingar, "
+                                f"tilldelningar och förhandsannonser.")
         if not hub or kind not in ("feed.xml", "kalender.ics"):
             raise HTTPException(404, "no such feed")
         conn = connect(db)
@@ -1142,7 +1229,8 @@ källas villkor gäller originalet; vi är en spegel som pekar vidare.
                 page["expected"] = renewals.expected(conn, cpv=hub.match, within_months=12, limit=8)
                 page["expected_total"] = renewals.count(conn, cpv=hub.match, within_months=12)
             siblings = [h for h in (hubs.SECTORS if kind == "bransch" else hubs.COUNTIES) if h != hub]
-            return HTMLResponse(render("hub.html", request=request, answer_text=text, siblings=siblings,
+            week = weekly.slug(weekly.latest_complete()) if weekly.available(weekly.latest_complete()) else None
+            return HTMLResponse(render("hub.html", request=request, answer_text=text, siblings=siblings, week=week,
                                        jsonld=hubs.page_jsonld(page, text), **page))
         finally:
             conn.close()
