@@ -131,20 +131,32 @@ def _week_rows(conn, start: date, end: date) -> list[dict]:
     return out
 
 
+def _db(conn) -> str:
+    """Which database: the cache must not mix two (tests open several)."""
+    try:
+        return conn.execute("PRAGMA database_list").fetchone()[2] or ""
+    except Exception:
+        return ""
+
+
+ONGOING_TTL_S = 600                  # the week in progress is read again after this
+
+
 def _rows(conn, monday: date, today: Optional[date] = None) -> list[dict]:
-    """One week's rows; a finished week is read once and kept."""
+    """One week's rows; a finished week is read once and kept, the week in
+    progress for ten minutes (new notices arrive with the morning sync)."""
+    import time
     finished = monday < monday_of(today or today_utc())
-    if finished:
-        with _cache_lock:
-            hit = _cache.get(monday)
-        if hit is not None:
-            return hit
+    key = ("rows", _db(conn), monday)
+    with _cache_lock:
+        hit = _cache.get(key)
+    if hit is not None and (finished or time.monotonic() - hit[0] < ONGOING_TTL_S):
+        return hit[1]
     rows = _week_rows(conn, monday, monday + timedelta(days=7))
-    if finished:
-        with _cache_lock:
-            if len(_cache) > 80:
-                _cache.clear()
-            _cache[monday] = rows
+    with _cache_lock:
+        if len(_cache) > 400:
+            _cache.clear()
+        _cache[key] = (time.monotonic(), rows)
     return rows
 
 
@@ -249,8 +261,24 @@ def _trend(conn, hub, monday: date, today: Optional[date]) -> dict:
 
 
 def report(conn, hub, monday: date, today: Optional[date] = None) -> dict:
-    """One industry, one week: everything the page shows."""
+    """One industry, one week: everything the page shows. A finished week's
+    is worked out once (the RSS for all industries asks for 48 at a time)."""
     today = today or today_utc()
+    finished = monday < monday_of(today)
+    key = ("report", _db(conn), monday, hub.slug, monday_of(today))
+    if finished:
+        with _cache_lock:
+            hit = _cache.get(key)
+        if hit is not None:
+            return {**hit[1]}
+    r = _report(conn, hub, monday, today)
+    if finished:
+        with _cache_lock:
+            _cache[key] = (0, r)
+    return {**r}
+
+
+def _report(conn, hub, monday: date, today: date) -> dict:
     rows = _rows(conn, monday, today)
     new = _new(rows, hub)
     awards = _of(rows, "ted_awards", hub)
