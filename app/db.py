@@ -85,7 +85,29 @@ def _migrate(conn: sqlite3.Connection) -> None:
                 # night job writes both at once. Those decisions stay put.
                 conn.execute("UPDATE learned_terms SET reviewed = 1 WHERE updated_at != created_at")
 
+    _dedupe_winners(conn)
     _backfill_fts(conn)
+
+
+def _dedupe_winners(conn: sqlite3.Connection) -> None:
+    """Award notices stored before the TED scraper deduped winners name one
+    per lot: 4,063 notices held 43,843 names for 15,694 winners (Dec 2026),
+    so 28,000 wins were counted that never happened. Keep each name once, in
+    the order first seen. Idempotent: a clean list never matches."""
+    try:
+        n = conn.execute(
+            "UPDATE tenders SET winner_name = (SELECT json_group_array(value) FROM "
+            "(SELECT value, MIN(key) AS k FROM json_each(tenders.winner_name) GROUP BY value ORDER BY k)) "
+            "WHERE source_system = 'ted_awards' AND winner_name LIKE '[%' "
+            "AND json_array_length(winner_name) > "
+            "(SELECT COUNT(DISTINCT value) FROM json_each(tenders.winner_name))").rowcount
+    except sqlite3.OperationalError as exc:
+        if "no such" in str(exc):
+            return
+        raise
+    if n:
+        conn.commit()
+        LOG.info("migrated: deduped the winners of %d award notices", n)
 
 
 def _backfill_fts(conn: sqlite3.Connection) -> None:
