@@ -103,10 +103,14 @@ def _extract_list(field_val) -> list:
     if not field_val:
         return []
     if isinstance(field_val, dict):
+        # {"swe": [...]} repeats a winner once per lot: one framework with 81
+        # lots named Norrlands Brandservice 81 times (Dec 2026), and every
+        # count of wins credited it 81 times for one contract.
         for lang in ("swe", "eng"):
             vals = field_val.get(lang)
             if vals:
-                return [vals] if isinstance(vals, str) else list(vals)
+                vals = [vals] if isinstance(vals, str) else vals
+                return list(dict.fromkeys(str(v).strip() for v in vals if v and str(v).strip()))
         return []
     if isinstance(field_val, list):
         seen, result = set(), []

@@ -53,6 +53,16 @@ SOURCE_DESCRIPTION = (
 AWARD_DEDUP_KEY = "GROUP BY title, authority, winner_name, value"
 
 
+def plausible_value(value) -> bool:
+    """A value that can be a real amount in kronor. TED carries placeholders:
+    1 or 0 when the value is not published, a few kronor, and runs of nines
+    (999 999 999 for a road-sanding contract that is a few million)."""
+    if not value or value < 1000:
+        return False
+    digits = str(int(value))
+    return not (len(digits) >= 6 and set(digits) == {"9"})
+
+
 def canonical_supplier(name: str) -> str:
     """Key for grouping supplier names that differ only in spelling.
 
@@ -219,10 +229,12 @@ def aggregate_winners(conn, authority: str = "", cpv: str = "") -> dict:
             continue
         if not winners:
             continue
+        # One supplier once per notice, however many lots TED repeated it on.
+        winners = list({canonical_supplier(w): w for w in reversed(winners)}.values())[::-1]
         contracts += 1
         # TED carries a placeholder value of 1 (or 0) SEK when the real award
         # value isn't published; treating it as real would report "8 wins — 8 SEK".
-        val = r[1] if (r[1] and r[1] > 1) else None
+        val = r[1] if plausible_value(r[1]) else None
         # A framework's value is the whole framework, not each supplier's take.
         # Crediting every named winner the full amount overstated IT awards by
         # 9.7x — 96.6bn reported against 9.98bn actually put out to tender,

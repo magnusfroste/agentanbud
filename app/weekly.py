@@ -123,10 +123,13 @@ def _week_rows(conn, start: date, end: date) -> list[dict]:
         "winner_name, region FROM tenders WHERE substr(published_at, 1, 10) >= ? "
         "AND substr(published_at, 1, 10) < ? ORDER BY published_at, id",
         (start.isoformat(), end.isoformat())).fetchall()
+    from mcp_shared import plausible_value
     out = []
     for r in rows:
         d = dict(r)
         d["codes"] = _codes(d.pop("cpv_codes"))
+        if not plausible_value(d["value"]):
+            d["value"] = None       # placeholders would top "the largest"
         out.append(d)
     return out
 
@@ -187,12 +190,19 @@ def _of(rows: list[dict], source: str, hub=None) -> list[dict]:
 
 
 def _winners(r: dict) -> list[str]:
-    from mcp_shared import pretty_company
+    """Each winner once, spellings of one company merged (mcp_shared)."""
+    from mcp_shared import canonical_supplier, pretty_company
     try:
         names = json.loads(r["winner_name"] or "[]")
     except ValueError:
         names = []
-    return [pretty_company(n) for n in names if n] if isinstance(names, list) else []
+    if not isinstance(names, list):
+        return []
+    out: dict = {}
+    for n in names:
+        if n and canonical_supplier(n) not in out:
+            out[canonical_supplier(n)] = pretty_company(n)
+    return list(out.values())
 
 
 def _display_buyer(authority) -> str:
@@ -238,12 +248,16 @@ def _top_buyers(rows: list[dict], n: int = 5, conn=None) -> list[dict]:
 
 
 def _top_winners(awards: list[dict], n: int = 5) -> list[dict]:
+    from mcp_shared import canonical_supplier
     counts: dict = {}
+    names: dict = {}
     for r in awards:
-        for w in dict.fromkeys(_winners(r)):
-            counts[w] = counts.get(w, 0) + 1
-    ranked = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
-    return [{"name": w, "n": c} for w, c in ranked[:n]]
+        for w in _winners(r):
+            k = canonical_supplier(w)
+            counts[k] = counts.get(k, 0) + 1
+            names.setdefault(k, w)
+    ranked = sorted(counts.items(), key=lambda kv: (-kv[1], names[kv[0]]))
+    return [{"name": names[k], "n": c} for k, c in ranked[:n]]
 
 
 def _trend(conn, hub, monday: date, today: Optional[date]) -> dict:

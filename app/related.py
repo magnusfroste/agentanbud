@@ -166,7 +166,7 @@ class _Snapshot:
             if b is None or not winners:
                 continue
             b["contracts"] += 1
-            for w in winners:
+            for w in list({canonical_supplier(x): x for x in reversed(winners)}.values())[::-1]:
                 k = canonical_supplier(w)
                 if k:
                     b["wins"][k] += 1
