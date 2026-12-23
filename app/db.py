@@ -86,6 +86,7 @@ def _migrate(conn: sqlite3.Connection) -> None:
                 conn.execute("UPDATE learned_terms SET reviewed = 1 WHERE updated_at != created_at")
 
     _dedupe_winners(conn)
+    _unescape_amp(conn)
     _backfill_fts(conn)
 
 
@@ -108,6 +109,23 @@ def _dedupe_winners(conn: sqlite3.Connection) -> None:
     if n:
         conn.commit()
         LOG.info("migrated: deduped the winners of %d award notices", n)
+
+
+def _unescape_amp(conn: sqlite3.Connection) -> None:
+    """Rows stored before upsert_tender unescaped TED's "&amp;" (see there).
+    Idempotent: a fixed row never matches again."""
+    n = 0
+    for col in ("title", "authority", "winner_name"):
+        try:
+            n += conn.execute(f"UPDATE tenders SET {col} = replace({col}, '&amp;', '&') "
+                              f"WHERE {col} LIKE '%&amp;%'").rowcount
+        except sqlite3.OperationalError as exc:
+            if "no such" in str(exc):
+                return
+            raise
+    if n:
+        conn.commit()
+        LOG.info("migrated: unescaped &amp; in %d fields", n)
 
 
 def _backfill_fts(conn: sqlite3.Connection) -> None:
@@ -143,6 +161,13 @@ def upsert_tender(conn: sqlite3.Connection, t: dict) -> None:
     wn = t.get("winner_name")
     if wn is not None and not isinstance(wn, str):
         wn = json.dumps(wn, ensure_ascii=False)
+    # TED escapes "&" once too often in some notices: "Ernst &amp; Young",
+    # which then counts as a supplier of its own. "&amp;" is the only entity
+    # seen (Dec 2026).
+    if wn:
+        wn = wn.replace("&amp;", "&")
+    t = {**t, **{k: t[k].replace("&amp;", "&") for k in ("title", "authority")
+                 if isinstance(t.get(k), str) and "&amp;" in t[k]}}
     # Only the TED scrapers set buyer_city; default it so the other sources
     # keep working without knowing about the column.
     # buyer_type is derived, never supplied: computing it here means every

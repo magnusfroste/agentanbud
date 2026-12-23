@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_feeds.html" import feed_head, feed_links %}
 {% from "_expected.html" import expected_list, expected_caveat %}
+{% from "_signals.html" import signals_section %}
 {% block head_extra %}{{ feed_head('/kopare/' ~ b.slug, '', 'Nya upphandlingar från ' ~ b.name) }}{% endblock %}
 {% block title %}Upphandlingar från {{ b.name }}{% endblock %}
 {% block description %}{{ answer_text[:300] }}{% endblock %}
@@ -38,6 +39,8 @@
   <p>Inga öppna upphandlingar just nu. <a href="/browse?authority={{ b.name|urlencode }}&amp;status=all">Se tidigare annonser</a>.</p>
   {% endif %}
 </section>
+
+{{ signals_section(signals, 'Vad som hänt hos ' ~ b.name, show_buyer=False) }}
 
 {% if expected %}
 <section class="insight-section">
