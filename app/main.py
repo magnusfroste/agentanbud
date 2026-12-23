@@ -32,7 +32,7 @@ from .db import (
     record_post_event,
 )
 from .version import build_info, version_string, started_at
-from . import feeds, grouping, hubs, ops, related, renewals, seo, suppliers, usage_cache, visitors, weekly
+from . import feeds, grouping, hubs, ops, related, renewals, seo, signals, suppliers, usage_cache, visitors, weekly
 from .insights import page_type, program_name, referrer_domain, REAL_SEARCH
 from .search import (build_match, match_subquery, like_floor_sql, like_pattern,
                      rank_order_sql)
@@ -1022,9 +1022,11 @@ källas villkor gäller originalet; vi är en spegel som pekar vidare.
         conn = connect(db)
         try:
             expected = renewals.expected(conn, buyer=page["name"], within_months=24, limit=10)
+            sig = signals.for_buyer(conn, page["name"], expected)
         finally:
             conn.close()
         return HTMLResponse(render("buyer.html", request=request, b=page, answer_text=text, expected=expected,
+                                   signals=sig,
                                    jsonld=related.buyer_jsonld(page, text)))
 
     # ---- Feeds without an account (app/feeds.py): RSS and iCal ----
@@ -1228,6 +1230,7 @@ källas villkor gäller originalet; vi är en spegel som pekar vidare.
             if hub.kind == "bransch":
                 page["expected"] = renewals.expected(conn, cpv=hub.match, within_months=12, limit=8)
                 page["expected_total"] = renewals.count(conn, cpv=hub.match, within_months=12)
+                page["signals"] = signals.for_sector(conn, hub, page["expected"])
             siblings = [h for h in (hubs.SECTORS if kind == "bransch" else hubs.COUNTIES) if h != hub]
             week = weekly.slug(weekly.latest_complete()) if weekly.available(weekly.latest_complete()) else None
             return HTMLResponse(render("hub.html", request=request, answer_text=text, siblings=siblings, week=week,

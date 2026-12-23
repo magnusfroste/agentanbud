@@ -3035,3 +3035,19 @@ header.site nav { margin-left: auto; }
 .table-wrap { overflow-x: auto; }
 .week-kpis { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
 @media (max-width: 700px) { .week-kpis .kpi { padding: 0.8rem 0.9rem; } .week-kpis .kpi .v { font-size: 1.45rem; } }
+
+/* Signals (app/signals.py): what changed in the last 30 days */
+.signal-list { list-style: none; margin: 0.5rem 0 0; padding: 0; }
+.signal-list li { padding: 0.55rem 0; border-top: 1px solid var(--border); line-height: 1.5; }
+.signal-list li:first-child { border-top: 0; }
+.sig { display: inline-block; font-size: 0.75rem; font-weight: 600; padding: 0.05rem 0.45rem; border-radius: 999px;
+       margin-right: 0.35rem; vertical-align: 0.1em; background: #eef2ff; color: #3730a3; }
+.sig-renewal { background: #fef3c7; color: #92400e; }
+.sig-award { background: #dcfce7; color: #166534; }
+.sig-pin { background: #e0f2fe; color: #075985; }
+.sig-new { background: #f3e8ff; color: #6b21a8; }
+[data-theme="dark"] .sig { background: #1e1b4b; color: #c7d2fe; }
+[data-theme="dark"] .sig-renewal { background: #422006; color: #fde68a; }
+[data-theme="dark"] .sig-award { background: #052e16; color: #bbf7d0; }
+[data-theme="dark"] .sig-pin { background: #082f49; color: #bae6fd; }
+[data-theme="dark"] .sig-new { background: #3b0764; color: #e9d5ff; }

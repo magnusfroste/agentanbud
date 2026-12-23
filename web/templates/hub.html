@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_feeds.html" import feed_head, feed_links %}
 {% from "_expected.html" import expected_list, expected_caveat %}
+{% from "_signals.html" import signals_section %}
 {% block head_extra %}{{ feed_head(hub.path, '', 'Nya upphandlingar ' ~ hub.phrase) }}{% endblock %}
 {% block title %}Öppna upphandlingar {{ hub.phrase }}{% endblock %}
 {% block description %}{{ answer_text[:300] }}{% endblock %}
@@ -46,6 +47,8 @@
   <p>Inga öppna upphandlingar just nu. <a href="/browse">Sök bland alla upphandlingar</a>, även stängda.</p>
   {% endif %}
 </section>
+
+{{ signals_section(signals, 'Vad som hänt ' ~ hub.phrase, sector=True) }}
 
 {% if expected %}
 <section class="insight-section">

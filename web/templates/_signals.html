@@ -1,0 +1,34 @@
+{# Signals (app/signals.py): what changed in the last 30 days. #}
+{% macro buyer_link(x) -%}{% if x.buyer_slug %}<a href="/kopare/{{ x.buyer_slug }}">{{ x.buyer }}</a>{% else %}{{ x.buyer }}{% endif %}{%- endmacro %}
+{% macro names(list, more) -%}{{ list|join(', ') }}{% if more %} och {{ more }} till{% endif %}{%- endmacro %}
+{% macro signals_section(sig, heading, show_buyer=True, sector=False) -%}
+{% if sig and sig.count %}
+<section class="insight-section signals">
+  <h2>{{ heading }}</h2>
+  <p>Senaste {{ sig.days }} dagarna: {{ sig.summary }}{% if sig.count < sig.totals.values()|sum %} Det senaste:{% endif %}</p>
+  <ul class="signal-list">
+    {% for x in sig.lists.renewal %}
+    <li><span class="sig sig-renewal">Ute igen</span>
+      {% if show_buyer %}{{ buyer_link(x) }}: {% endif %}<a href="/tenders/{{ x.id }}">{{ x.title }}</a>{% if x.date_text %} <span class="muted">· {{ x.date_text }}</span>{% endif %}
+      <br><span class="muted small">Förra: {{ x.prev_title }}, {{ x.prev_text }}.{% if x.incumbents %} Har avtalet: {% for s in x.incumbents %}{% if s.slug %}<a href="/leverantor/{{ s.slug }}">{{ s.name }}</a>{% else %}{{ s.name }}{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}{% if x.suppliers > x.incumbents|length %} och {{ x.suppliers - x.incumbents|length }} till{% endif %}.{% endif %}</span></li>
+    {% endfor %}
+    {% for x in sig.lists.award %}
+    <li><span class="sig sig-award">Tilldelat</span>
+      {% if show_buyer %}{{ buyer_link(x) }}: {% endif %}<a href="/tenders/{{ x.id }}">{{ x.title }}</a> → <strong>{{ names(x.winners, x.more) }}</strong>
+      <span class="muted">· {{ x.date_text }}{% if x.value_text %} · {{ x.value_text }}{% endif %}</span>
+      {% if x.prev %}<br><span class="muted small">{% if x.same %}Samma leverantör som förra gången{% else %}Förra gången{% endif %} inom {{ x.prev.category|lower }} (<a href="/tenders/{{ x.prev.id }}" title="{{ x.prev.title }}">{{ x.prev.month_text }}</a>): {{ names(x.prev.winners, x.prev.more) }}</span>{% endif %}</li>
+    {% endfor %}
+    {% for x in sig.lists.pin %}
+    <li><span class="sig sig-pin">Förhandsannons</span>
+      {% if show_buyer %}{{ buyer_link(x) }}: {% endif %}<a href="/tenders/{{ x.id }}">{{ x.title }}</a> <span class="muted">· {{ x.date_text }}</span></li>
+    {% endfor %}
+    {% for x in sig.lists.new %}
+    <li><span class="sig sig-new">Ny köpare</span>
+      {{ buyer_link(x) }}: <a href="/tenders/{{ x.id }}">{{ x.title }}</a> <span class="muted">· {{ x.date_text }}</span></li>
+    {% endfor %}
+  </ul>
+  <p class="muted small">"Förra gången" är köparens senaste tilldelning i TED minst ett halvår tidigare med samma CPV-kategori och ett gemensamt ord i titeln: ett köp av samma slag, inte säkert samma avtal.{% if sector %} "Ny köpare" är en köpare utan tidigare annons eller tilldelning i branschen hos oss (tilldelningar sedan {{ sig.since_text }}).{% endif %}
+  <br>Uppgifter: TED (EU), Mercell, Kommersannons och Upphandlingsmyndigheten | Bearbetning: Agentanbud</p>
+</section>
+{% endif %}
+{%- endmacro %}
