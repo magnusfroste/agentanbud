@@ -101,11 +101,11 @@ Inga API-nycklar behövs. All läsning är öppen.
 ## Anslut via MCP (förstahandsval)
 
 Om du stödjer MCP: anslut till https://www.agentanbud.se/mcp
-(transport: streamable-http). Du får då 18 öppna verktyg direkt —
+(transport: streamable-http). Du får då 21 öppna verktyg direkt —
 search_tenders, get_tender, similar_tenders, deadline_calendar,
-match_profile, get_winner_history, get_supplier, expected_tenders, get_stats, get_authority,
+match_profile, get_winner_history, get_supplier, expected_tenders, what_changed, get_stats, get_authority,
 list_providers, list_regions, list_cpv_top, search_knowledge,
-get_knowledge, list_posts, get_post, get_post_stats — och kan hoppa
+get_knowledge, list_posts, get_post, get_post_stats, get_usage_stats, list_synonyms — och kan hoppa
 över REST-delen nedan. (Med admin-nyckel tillkommer create_post och
 update_post för att skriva blogginlägg.)
 
@@ -327,6 +327,10 @@ docker compose exec app python -m mcp_server</code></pre>
       <div class="tool-card">
         <div class="tool-name">expected_tenders</div>
         <p>Vilka ramavtal ska upphandlas igen snart — och vem har dem i dag? Ligg före innan annonsen kommer.</p>
+      </div>
+      <div class="tool-card">
+        <div class="tool-name">what_changed</div>
+        <p>Vad har hänt senaste veckan i din bransch eller hos en köpare? Vem vann, vem vann förra gången, vad som kommer.</p>
       </div>
       <div class="tool-card">
         <div class="tool-name">get_supplier</div>

@@ -65,7 +65,8 @@
   <h2>För din AI-agent</h2>
   <p class="muted">Samma bransch via öppet API eller MCP, utan nyckel:
     <code>GET /api/tenders?cpv={{ hub.match[0] }}</code> ·
-    <code>search_tenders(cpv="{{ hub.match[0] }}")</code> på <code>https://www.agentanbud.se/mcp</code>.
+    <code>search_tenders(cpv="{{ hub.match[0] }}")</code> ·
+    <code>what_changed(sector="{{ hub.slug }}", days=7)</code> för veckans händelser, på <code>https://www.agentanbud.se/mcp</code>.
     <a href="/agenter">Så kopplar du in din agent</a>.</p>
 </section>
 {% endif %}

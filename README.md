@@ -232,8 +232,8 @@ Kilo Code m.fl. med bara en URL — inga nycklar, verktygen listas automatiskt.
 claude mcp add --transport http agentanbud https://www.agentanbud.se/mcp
 ```
 
-**20 öppna läsverktyg:** `search_tenders`, `get_tender`, `similar_tenders`,
-`deadline_calendar`, `match_profile`, `get_winner_history`, `get_supplier`, `expected_tenders`, `get_authority`,
+**21 öppna läsverktyg:** `search_tenders`, `get_tender`, `similar_tenders`,
+`deadline_calendar`, `match_profile`, `get_winner_history`, `get_supplier`, `expected_tenders`, `what_changed`, `get_authority`,
 `get_stats`, `list_providers`, `list_regions`, `list_cpv_top`,
 `search_knowledge`, `get_knowledge`, `list_posts`, `get_post`, `get_post_stats`,
 `get_usage_stats`, `list_synonyms`.

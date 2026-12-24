@@ -116,6 +116,33 @@ check("the buyer page shows them", "Vad som hänt hos Svalövs kommun" in h and 
 check("with last time", "Samma leverantör som förra gången" in h and "Floby Rescue AB" in h)
 check("no signals, no section", "Vad som hänt" not in c.get("/upphandlingar/bransch/it").text)
 
+print("MCP: what_changed")
+import asyncio  # noqa: E402
+import mcp_server  # noqa: E402
+
+
+def wc(**a):
+    return asyncio.run(mcp_server._what_changed(conn, a))[0].text
+
+
+t = wc(authority="Svalövs kommun", days=30)
+check("a buyer's month", "hos Svalövs kommun" in t and "Tankbil till räddningstjänsten" in t
+      and "samma leverantör igen" in t and "Kommande brandbilar" in t, t)
+check("days narrows it", "Kommande brandbilar" not in wc(authority="Svalövs kommun", days=7))
+check("an unknown buyer is said so", "Hittar ingen köpare" in wc(authority="Ingen kommun"))
+t = wc(sector="stad", days=30)
+check("an industry by slug", "inom städ" in t and "Nya köpare i branschen" in t and "Höörs kommun" in t, t)
+check("or by name", "Höörs kommun" in wc(sector="Städ och fastighetsservice", days=30))
+check("an unknown industry lists the real ones", "Okänd bransch" in wc(sector="rymd") and "stad" in wc(sector="rymd"))
+check("a CPV prefix", "inom CPV 9091" in wc(cpv="9091", days=30) and "Höörs kommun" in wc(cpv="9091", days=30))
+check("a buyer within an industry", "Tankbil" not in wc(authority="Svalövs kommun", sector="stad", days=30))
+t = wc(days=30)
+check("the whole country", "i hela Sverige" in t and "Nya köpare (första annonsen hos oss)" in t, t)
+check("nothing new says so", "Inget nytt" in wc(sector="juridik", days=30))
+check("limit caps each kind", wc(authority="Svalövs kommun", days=30, limit=1).count("→") == 1)
+r = c.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"}).json()
+check("listed over HTTP", "what_changed" in [x["name"] for x in r["result"]["tools"]])
+
 print("TED's &amp;")
 r0 = tuple(conn.execute("SELECT title, authority FROM tenders WHERE source_system = 'ted'").fetchone())
 check("unescaped when stored", r0

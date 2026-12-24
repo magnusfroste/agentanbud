@@ -103,6 +103,8 @@ def _extract_query(name: str, arguments: dict) -> str | None:
         return arguments.get("q")
     if name in ("get_authority", "get_winner_history", "get_supplier", "expected_tenders"):
         return arguments.get("authority") or arguments.get("name")
+    if name == "what_changed":
+        return arguments.get("authority") or arguments.get("sector") or arguments.get("cpv")
     if name == "match_profile":
         keywords = arguments.get("keywords") or []
         return ", ".join(keywords) if keywords else None
@@ -224,6 +226,8 @@ async def _run_tool(conn, name: str, arguments: dict) -> list:
         return await mcp_server._get_supplier(conn, arguments or {})
     if name == "expected_tenders":
         return await mcp_server._expected_tenders(conn, arguments or {})
+    if name == "what_changed":
+        return await mcp_server._what_changed(conn, arguments or {})
     if name == "similar_tenders":
         return await mcp_server._similar_tenders(conn, arguments or {})
     if name == "deadline_calendar":
@@ -393,6 +397,20 @@ def _tool_list(include_write: bool = False) -> list[dict]:
                     "cpv": {"type": "string", "description": "CPV code prefix. '45'=construction, '72'=IT, '85'=health."},
                     "months": {"type": "integer", "default": 12, "minimum": 1, "maximum": 36, "description": "Due at the latest within this many months (default 12)."},
                     "limit": {"type": "integer", "default": 20, "minimum": 1, "maximum": 100}
+                }
+            }
+        },
+        {
+            "name": "what_changed",
+            "description": "What CHANGED in Swedish public procurement in the last N days, for an industry, a CPV prefix or a buyer: contracts awarded (who won, and who won the buyer's previous purchase of the same kind, so you see incumbents keep or lose), prior information notices (what is coming), frameworks we expected to be tendered again that are out now (and who holds them), and, for an industry, buyers advertising in it for the first time. Built for a weekly check: ask once a week with days=7 instead of re-reading every list. Examples: sector='stad', days=7; cpv='72'; authority='Region Skåne', days=30.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "sector": {"type": "string", "description": "Industry slug or name as on agentanbud.se/upphandlingar, e.g. 'stad', 'bygg', 'it', 'arkitekt-teknik'."},
+                    "cpv": {"type": "string", "description": "CPV code prefix instead of an industry. '45'=construction, '72'=IT."},
+                    "authority": {"type": "string", "description": "Buyer name. Example: 'Trafikverket'. With sector or cpv, only that buyer's signals in it."},
+                    "days": {"type": "integer", "default": 7, "minimum": 1, "maximum": 90, "description": "How many days back (default 7)."},
+                    "limit": {"type": "integer", "default": 10, "minimum": 1, "maximum": 50, "description": "Most items of each kind (default 10)."}
                 }
             }
         },

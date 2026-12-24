@@ -575,6 +575,24 @@ def _tool_objects() -> list[types.Tool]:
             },
         ),
         types.Tool(
+            name="what_changed",
+            description=(
+                "What CHANGED in Swedish public procurement in the last N days, for an industry, a CPV prefix or a buyer: contracts awarded (who won, and who won the buyer's previous purchase of the same kind, so you see incumbents keep or lose), prior information notices (what is coming), frameworks we expected to be tendered again that are out now (and who holds them), and, for an industry, buyers advertising in it for the first time. Built for a weekly check: ask once a week with days=7 instead of re-reading every list. Examples: sector='stad', days=7; cpv='72'; authority='Region Skåne', days=30."
+            ),
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "sector": {"type": "string", "description": "Industry slug or name as on agentanbud.se/upphandlingar, e.g. 'stad', 'bygg', 'it', 'arkitekt-teknik'."},
+                    "cpv": {"type": "string", "description": "CPV code prefix instead of an industry. '45'=construction, '72'=IT."},
+                    "authority": {"type": "string", "description": "Buyer name. Example: 'Trafikverket'. With sector or cpv, only that buyer's signals in it."},
+                    "days": {"type": "integer", "default": 7, "minimum": 1, "maximum": 90,
+                             "description": "How many days back (default 7)."},
+                    "limit": {"type": "integer", "default": 10, "minimum": 1, "maximum": 50,
+                              "description": "Most items of each kind (default 10)."}
+                }
+            },
+        ),
+        types.Tool(
             name="similar_tenders",
             description=(
                 "Find tenders similar to a given one — same CPV categories and/or same buyer. "
@@ -729,6 +747,8 @@ async def call_tool(name: str, arguments: dict) -> list[types.Content]:
             return await _get_winner_history(conn, arguments)
         elif name == "expected_tenders":
             return await _expected_tenders(conn, arguments)
+        elif name == "what_changed":
+            return await _what_changed(conn, arguments)
         elif name == "get_supplier":
             return await _get_supplier(conn, arguments)
         elif name == "similar_tenders":
@@ -1404,6 +1424,104 @@ async def _expected_tenders(conn, args: dict) -> list[types.Content]:
     lines += ["", renewals.CAVEAT, f"Lista: {seo.SITE_URL}/upphandlingar/vantas",
               "Uppgifter: TED (EU) och Upphandlingsmyndigheten | Bearbetning: Agentanbud"]
     return [types.TextContent(type="text", text="\n".join(lines))]
+
+
+def _sector_arg(args: dict):
+    """(hub, error) from sector or cpv. hub has .slug, .match and .phrase."""
+    from types import SimpleNamespace
+    from app import hubs
+    sector = (args.get("sector") or "").strip()
+    cpv = "".join(ch for ch in str(args.get("cpv") or "") if ch.isdigit())
+    if sector:
+        low = sector.casefold()
+        hub = hubs.find("bransch", low) or next(
+            (h for h in hubs.SECTORS if h.name.casefold() == low or low in h.name.casefold()), None)
+        if hub is None:
+            return None, ("Okänd bransch '" + sector + "'. Välj en av: "
+                          + ", ".join(h.slug for h in hubs.SECTORS) + ", eller ange cpv.")
+        return hub, None
+    if cpv:
+        return SimpleNamespace(slug=f"cpv-{cpv}", match=(cpv,), phrase=f"inom CPV {cpv}", path=None), None
+    return None, None
+
+
+async def _what_changed(conn, args: dict) -> list[types.Content]:
+    """Signals (app/signals.py) for an industry, a CPV prefix or a buyer, as text."""
+    from types import SimpleNamespace
+    from app import renewals, seo, signals
+    authority = (args.get("authority") or "").strip()
+    days = max(1, min(int(args.get("days") or 7), 90))
+    limit = max(1, min(int(args.get("limit") or 10), 50))
+    hub, err = _sector_arg(args)
+    if err:
+        return [types.TextContent(type="text", text=err)]
+    per = {k: limit for k in signals.PER_KIND}
+    cpv = tuple(hub.match) if hub is not None else ()
+    expected = renewals.expected(conn, buyer=authority, cpv=cpv, within_months=12, limit=200)
+    if authority:
+        sig = signals.for_buyer(conn, authority, expected, days=days, per_kind=per, within=hub)
+        if not sig["found"]:
+            return [types.TextContent(type="text", text=(
+                f"Hittar ingen köpare som heter '{authority}' i Agentanbuds data. Skriv namnet som i "
+                "annonserna, t.ex. 'Region Skåne' eller 'Göteborgs Stad', eller sök med "
+                f"get_authority(name='{authority}')."))]
+        scope = "hos " + authority + (f" {hub.phrase}" if hub is not None else "")
+    else:
+        hub = hub or SimpleNamespace(slug="alla", match=("",), phrase="i hela Sverige", path=None)
+        sig = signals.for_sector(conn, hub, expected, days=days, per_kind=per)
+        scope = hub.phrase
+    head = f"**Vad som hänt {scope} — senaste {days} dagarna (publicerat {sig['since']} och senare)**"
+    if not sig["count"]:
+        return _with_freshness(conn, [types.TextContent(type="text", text=(
+            f"{head}\n\nInget nytt: inga tilldelningar, förhandsannonser eller väntade avtal som kommit ut. "
+            "Prova fler days, en bredare bransch eller köparens namn som det står i annonserna."))])
+    url = seo.SITE_URL
+    lines = [head, sig["summary"], ""]
+
+    def who(x):
+        return "" if authority else f" — {x['buyer']}"
+
+    L = sig["lists"]
+    if L["renewal"]:
+        lines.append("**Väntade avtal ute igen**")
+        for x in L["renewal"]:
+            held = ", ".join(s["name"] for s in x["incumbents"])
+            more = x["suppliers"] - len(x["incumbents"])
+            held += f" och {more} till" if more > 0 and held else ""
+            lines.append(f"- {x['title']}{who(x)} ({url}/tenders/{x['id']}). Förra: {x['prev_title']}, "
+                         f"{x['prev_text']}." + (f" Har avtalet: {held}." if held else ""))
+        lines.append("")
+    if L["award"]:
+        lines.append("**Tilldelat**")
+        for x in L["award"]:
+            won = ", ".join(x["winners"]) + (f" och {x['more']} till" if x["more"] else "")
+            val = f", {x['value_text']}" if x["value_text"] else ""
+            lines.append(f"- {x['date_text']}: {x['title']}{who(x)} → {won}{val} ({url}/tenders/{x['id']})")
+            if x["prev"]:
+                p = x["prev"]
+                pw = ", ".join(p["winners"]) + (f" och {p['more']} till" if p["more"] else "")
+                tag = "samma leverantör igen" if x["same"] else "ny leverantör"
+                lines.append(f"  Förra gången ({p['month_text']}, {p['title']}): {pw} — {tag}.")
+        lines.append("")
+    if L["pin"]:
+        lines.append("**Förhandsannonser (det som kommer)**")
+        for x in L["pin"]:
+            lines.append(f"- {x['date_text']}: {x['title']}{who(x)} ({url}/tenders/{x['id']})")
+        lines.append("")
+    if L["new"]:
+        lines.append("**Nya köpare i branschen**" if hub is not None and hub.slug != "alla"
+                     else "**Nya köpare (första annonsen hos oss)**")
+        for x in L["new"]:
+            lines.append(f"- {x['date_text']}: {x['buyer']} — {x['title']} ({url}/tenders/{x['id']})")
+        lines.append("")
+    lines += [
+        "\"Förra gången\" är köparens senaste tilldelning i TED minst ett halvår tidigare med samma CPV-kategori "
+        "och ett gemensamt ord i titeln: ett köp av samma slag, inte säkert samma avtal. \"Ny köpare\": ingen "
+        f"tidigare annons eller tilldelning i branschen hos oss (tilldelningar sedan {sig['since_text']}).",
+        "Fråga igen om en vecka med days=7 för det som kommit sedan dess.",
+        "Uppgifter: TED (EU), Mercell, Kommersannons och Upphandlingsmyndigheten | Bearbetning: Agentanbud",
+    ]
+    return _with_freshness(conn, [types.TextContent(type="text", text="\n".join(lines))])
 
 
 async def _get_supplier(conn, args: dict) -> list[types.Content]:

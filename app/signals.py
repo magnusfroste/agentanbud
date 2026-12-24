@@ -220,8 +220,10 @@ def _base(conn, x: dict, kind: str) -> dict:
             "buyer_slug": _buyer_slug(conn, x["key"])}
 
 
-def _pick(conn, idx: _Index, rows: list, since: str, *, sector=None, expected=()) -> dict:
+def _pick(conn, idx: _Index, rows: list, since: str, *, sector=None, expected=(),
+          days: int = WINDOW_DAYS, per_kind: Optional[dict] = None) -> dict:
     """The signals among rows (one buyer's, or one industry's)."""
+    PER = per_kind or PER_KIND
     out = {k: [] for k in PER_KIND}
     totals = {k: 0 for k in PER_KIND}
     seen_titles: set = set()
@@ -235,11 +237,11 @@ def _pick(conn, idx: _Index, rows: list, since: str, *, sector=None, expected=()
             if a is None:
                 continue
             totals["award"] += 1
-            if len(out["award"]) < PER_KIND["award"]:
+            if len(out["award"]) < PER["award"]:
                 out["award"].append({**_base(conn, x, "award"), **a})
         elif x["source"] == "ted_pin":
             totals["pin"] += 1
-            if len(out["pin"]) < PER_KIND["pin"]:
+            if len(out["pin"]) < PER["pin"]:
                 out["pin"].append(_base(conn, x, "pin"))
     if sector is not None:
         from app.weekly import in_sector
@@ -257,11 +259,11 @@ def _pick(conn, idx: _Index, rows: list, since: str, *, sector=None, expected=()
                and r["codes"] and in_sector(r["codes"][:1], sector)]
         new.sort(key=lambda r: (r["d"], r["id"]), reverse=True)
         totals["new"] = len(new)
-        out["new"] = [_base(conn, r, "new") for r in new[:PER_KIND["new"]]]
+        out["new"] = [_base(conn, r, "new") for r in new[:PER["new"]]]
     for e in expected:
         if e.get("open_id"):
             totals["renewal"] += 1
-            if len(out["renewal"]) < PER_KIND["renewal"]:
+            if len(out["renewal"]) < PER["renewal"]:
                 x = idx.by_id.get(e["open_id"])
                 out["renewal"].append({
                     "kind": "renewal", "id": e["open_id"], "title": e.get("open_title") or e["title"],
@@ -269,7 +271,7 @@ def _pick(conn, idx: _Index, rows: list, since: str, *, sector=None, expected=()
                     "buyer": e["buyer"], "buyer_slug": e.get("buyer_slug"),
                     "prev_title": e["title"], "prev_text": e.get("published_text"),
                     "incumbents": e.get("incumbents") or [], "suppliers": e.get("suppliers") or 0})
-    return {"lists": out, "totals": totals, "days": WINDOW_DAYS, "summary": _summary(totals),
+    return {"lists": out, "totals": totals, "days": days, "since": since, "summary": _summary(totals),
             "count": sum(len(v) for v in out.values()), "since_text": SINCE_TEXT}
 
 
@@ -291,16 +293,31 @@ def _summary(totals: dict) -> str:
 
 # ---- Pages ----
 
-def for_buyer(conn, name: str, expected=(), today: Optional[date] = None) -> dict:
+def _since(today: Optional[date], days: int) -> str:
+    return ((today or _today()) - timedelta(days=days)).isoformat()
+
+
+def for_buyer(conn, name: str, expected=(), today: Optional[date] = None,
+              days: int = WINDOW_DAYS, per_kind: Optional[dict] = None, within=None) -> dict:
+    """within: an industry (as for_sector) to keep the buyer's signals to."""
     from app.related import buyer_match_key
-    idx = _index(conn)
-    since = ((today or _today()) - timedelta(days=WINDOW_DAYS)).isoformat()
-    return _pick(conn, idx, idx.by_buyer.get(buyer_match_key(seo._buyer(name)), []), since, expected=expected)
-
-
-def for_sector(conn, hub, expected=(), today: Optional[date] = None) -> dict:
     from app.weekly import in_sector
     idx = _index(conn)
-    since = ((today or _today()) - timedelta(days=WINDOW_DAYS)).isoformat()
+    since = _since(today, days)
+    rows = idx.by_buyer.get(buyer_match_key(seo._buyer(name)))
+    found = rows is not None
+    rows = rows or []
+    if within is not None:
+        rows = [r for r in rows if in_sector(r["codes"], within)]
+    return {**_pick(conn, idx, rows, since, expected=expected, days=days, per_kind=per_kind), "found": found}
+
+
+def for_sector(conn, hub, expected=(), today: Optional[date] = None,
+               days: int = WINDOW_DAYS, per_kind: Optional[dict] = None) -> dict:
+    """hub: an industry from app/hubs, or anything with .slug and .match
+    (CPV prefixes; ("",) is every notice)."""
+    from app.weekly import in_sector
+    idx = _index(conn)
+    since = _since(today, days)
     rows = [r for r in idx.rows if r["d"] >= since and in_sector(r["codes"], hub)]
-    return _pick(conn, idx, rows, since, sector=hub, expected=expected)
+    return _pick(conn, idx, rows, since, sector=hub, expected=expected, days=days, per_kind=per_kind)
