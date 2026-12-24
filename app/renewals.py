@@ -126,6 +126,10 @@ def warm(path: str) -> threading.Thread:
 def reset() -> None:
     _FRAMEWORKS.reset()
     _TED.reset()
+    with _sel_lock:
+        _sel.clear()
+        _cand.update(ted=None, fw=None, value=None)
+        _inc.update(fw=None, value={})
 
 
 def _prefix(cpv: str) -> str:
@@ -276,6 +280,23 @@ def _purchase_stems(title: Optional[str], buyer: Optional[str]) -> frozenset:
 
 
 def _incumbents(conn, pid: str, top: int = 3) -> list[dict]:
+    """Who holds a framework: fixed per import of the contracts, so kept
+    until the framework list is rebuilt."""
+    fw = _frameworks(conn)
+    with _sel_lock:
+        if _inc["fw"] is not fw:
+            _inc.update(fw=fw, value={})
+        hit = _inc["value"].get((swr.Cached._path(conn), pid, top))
+    if hit is not None:
+        return hit
+    out = _incumbents_q(conn, pid, top)
+    with _sel_lock:
+        if _inc["fw"] is fw:
+            _inc["value"][(swr.Cached._path(conn), pid, top)] = out
+    return out
+
+
+def _incumbents_q(conn, pid: str, top: int = 3) -> list[dict]:
     from app import suppliers
     from mcp_shared import pretty_company
     rows = conn.execute(
@@ -284,18 +305,49 @@ def _incumbents(conn, pid: str, top: int = 3) -> list[dict]:
     return [{"name": pretty_company(name), "slug": suppliers.page_slug(conn, key)} for key, name in rows]
 
 
+# Selections are asked for again and again with the same arguments (each
+# industry page asks twice, for the list and the count), and each one walked
+# every contract: 1.5-2 s an industry page in December 2026, 3-4 s after the
+# morning sync. The candidates depend only on the two lists, so they are made
+# once per build of them; a selection is kept SELECT_TTL_S, or until a list or
+# the buyer snapshot is rebuilt (an open tender's deadline can pass meanwhile,
+# so not forever).
+SELECT_TTL_S = 600
+SELECT_MAX = 2000
+_sel_lock = threading.Lock()
+_sel: dict = {}
+_cand: dict = {"ted": None, "fw": None, "value": None}
+_inc: dict = {"fw": None, "value": {}}
+
+
 def _select(conn, buyer: str, cpv, within_months: int, today: Optional[date]) -> list[dict]:
     from app import related
     today = today or datetime.now(timezone.utc).date()
-    months = today.month - 1 + within_months
-    horizon = date(today.year + months // 12, months % 12 + 1, 1)
     prefixes = (cpv,) if isinstance(cpv, str) and cpv else tuple(cpv or ())
     want = related.buyer_match_key(seo._buyer(buyer)) if buyer else None
     snap = related._snapshot(conn)
-    by_match = getattr(snap, "by_match", {})
-    now_iso = related._now_iso()
-    ted = _ted_contracts(conn)
-    ted_by = {}
+    ted, fw = _ted_contracts(conn), _frameworks(conn)
+    key = (swr.Cached._path(conn), want, prefixes, within_months, today, id(ted), id(fw), id(snap))
+    now = time.monotonic()
+    with _sel_lock:
+        hit = _sel.get(key)
+        if hit and now - hit[0] < SELECT_TTL_S and hit[2] is ted and hit[3] is fw and hit[4] is snap:
+            return hit[1]
+    out = _compute(conn, want, prefixes, within_months, today, snap, ted, fw)
+    with _sel_lock:
+        if len(_sel) >= SELECT_MAX:
+            _sel.clear()
+        _sel[key] = (now, out, ted, fw, snap)
+    return out
+
+
+def _candidates(ted: list, fw: list) -> list[dict]:
+    """Every contract that can come due: the TED ones with their dates, and
+    the frameworks without a TED notice for the same purchase."""
+    with _sel_lock:
+        if _cand["ted"] is ted and _cand["fw"] is fw:
+            return _cand["value"]
+    ted_by: dict = {}
     for t in ted:
         ted_by.setdefault((t["match"], t["group"]), []).append(t)
     candidates = []
@@ -303,7 +355,7 @@ def _select(conn, buyer: str, cpv, within_months: int, today: Optional[date]) ->
         # Due when the contract ends with every renewal, or, if the renewals'
         # length is not stated, when it ends without them.
         candidates.append({**t, "exact": True, "earliest": t["end"], "latest": t["final"] or t["end"]})
-    for f in _frameworks(conn):
+    for f in fw:
         if f["redone"]:
             continue
         # The TED award notice for the same purchase, within two years of
@@ -313,8 +365,19 @@ def _select(conn, buyer: str, cpv, within_months: int, today: Optional[date]) ->
             continue
         candidates.append({**f, "exact": False, "earliest": _add_years(f["published"], EARLIEST_YEARS),
                            "latest": _add_years(f["published"], LATEST_YEARS)})
+    with _sel_lock:
+        _cand.update(ted=ted, fw=fw, value=candidates)
+    return candidates
+
+
+def _compute(conn, want, prefixes, within_months: int, today: date, snap, ted, fw) -> list[dict]:
+    from app import related
+    months = today.month - 1 + within_months
+    horizon = date(today.year + months // 12, months % 12 + 1, 1)
+    by_match = getattr(snap, "by_match", {})
+    now_iso = related._now_iso()
     picked = []
-    for f in candidates:
+    for f in _candidates(ted, fw):
         if want and f["match"] != want:
             continue
         if prefixes and not any(f["cpv"].startswith(p) for p in prefixes):
