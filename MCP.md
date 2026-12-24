@@ -14,6 +14,7 @@ Agentanbud exponerar sina data via [Model Context Protocol](https://modelcontext
 | `get_authority` | Alla upphandlingar från en organisation, t.ex. Trafikverket |
 | `get_winner_history` | Vem brukar vinna? Rankar leverantörer per köpare/CPV med totalt värde |
 | `expected_tenders` | Vilka ramavtal ska upphandlas igen snart (fyraårsregeln), och vem har dem i dag? Uppskattning |
+| `what_changed` | Vad har hänt senaste N dagarna i en bransch, ett CPV-område eller hos en köpare? Tilldelningar med vem som vann förra gången, förhandsannonser, väntade avtal som kommit ut och nya köpare. För en veckovis koll |
 | `get_supplier` | Vad har ett företag vunnit? Köpare, branscher och senaste tilldelningar (Upphandlingsmyndigheten, 2021–) |
 | `get_stats` | Databasöversikt + senaste sync |
 | `list_providers` | Datakällor + om ansökan kräver konto |

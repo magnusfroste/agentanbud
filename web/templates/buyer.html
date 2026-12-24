@@ -86,7 +86,8 @@
   <h2>För din AI-agent</h2>
   <p class="muted">Samma uppgifter via MCP på <code>https://www.agentanbud.se/mcp</code>:
     <code>get_authority(name="{{ b.name }}")</code> ·
-    <code>get_winner_history(authority="{{ b.name }}")</code>.
+    <code>get_winner_history(authority="{{ b.name }}")</code> ·
+    <code>what_changed(authority="{{ b.name }}", days=7)</code>.
     <a href="/agenter">Så kopplar du in din agent</a>.</p>
 </section>
 {% endblock %}
