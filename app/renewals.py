@@ -370,8 +370,29 @@ def _candidates(ted: list, fw: list) -> list[dict]:
     return candidates
 
 
+# Words that say how something is bought, not what: one of them in common
+# made "Tak och plåtarbeten Luleå" the renewal of "Byggservice Luleå" and a
+# Microsoft data-services RFI the renewal of a Dynamics CRM consultancy
+# (December 2026, 138 of 189 "out now" pairs). Place names have the same
+# effect and are caught by the share below, not listed.
+_HOW_STEMS = {"miljon", "kronor", "löpand", "entrep", "teknis", "projek", "avseen", "uppdra", "specia",
+              "servic", "underh", "byggna", "enligt", "utrust", "omtag", "stora", "fastig", "konsul"}
+
+
+def same_purchase(a: frozenset, b: frozenset) -> bool:
+    """Two titles name the same purchase: at least half their words in
+    common, or two words and a third. "Ramavtal - Ventilationsarbeten" and
+    "Ramavtal ventilationsarbeten 2023" are; "Livsmedel bryggeri" and
+    "Livsmedel Mejeri" are not, nor "Byggledare Mark Umeå" and "Borås - DIS
+    Byggledare, Väg Allmän"."""
+    a, b = a - _HOW_STEMS, b - _HOW_STEMS
+    shared, union = len(a & b), len(a | b)
+    return bool(shared) and (2 * shared >= union or (shared >= 2 and 3 * shared >= union))
+
+
 def _compute(conn, want, prefixes, within_months: int, today: date, snap, ted, fw) -> list[dict]:
     from app import related
+    from app.related import title_stems
     months = today.month - 1 + within_months
     horizon = date(today.year + months // 12, months % 12 + 1, 1)
     by_match = getattr(snap, "by_match", {})
@@ -392,8 +413,9 @@ def _compute(conn, want, prefixes, within_months: int, today: date, snap, ted, f
         b = snap.buyers.get(key) if key else None
         item = {**f, "open_id": None, "open_title": None, "buyer_slug": b.get("slug") if b else None}
         renewed_after = (f["published"] + timedelta(days=REDONE_AFTER_DAYS)).isoformat()
+        own = title_stems(f["buyer"])
         later = [(pub, i) for pub, st, i in (b["history"].get(f["group"], []) if b else [])
-                 if pub >= renewed_after and f["stems"] & st and i != f.get("tender_id")]
+                 if pub >= renewed_after and i != f.get("tender_id") and same_purchase(f["stems"], st - own)]
         if later:
             # Our notices hold its renewal: open now, show it; closed, it has
             # been renewed already.
