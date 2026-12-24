@@ -158,6 +158,23 @@ check("listan med vem som har avtalet och förbehållet", "**IT-konsulter** — 
       and "Har avtalet: Atea Sverige AB, CGI Sverige AB, Sweco Sverige AB och 1 till." in t and "(uppskattning;" in t, t)
 check("tomt svar förklarar", "Inga ramavtal" in asyncio.run(mcp_server._expected_tenders(conn, {"cpv": "99"}))[0].text)
 
+print("\nCache")
+a = renewals._select(conn, "", ("72",), 12, None)
+check("samma urval två gånger räknas en gång", renewals._select(conn, "", ("72",), 12, None) is a)
+check("ett annat urval räknas för sig", renewals._select(conn, "", ("71",), 12, None) is not a)
+renewals.reset()
+qs = []
+conn.set_trace_callback(lambda q: qs.append(q) if "FROM contracts WHERE procurement_id" in q else None)
+renewals.expected(conn, within_months=12, limit=50)
+first = len(qs)
+renewals.expected(conn, within_months=12, limit=50)
+conn.set_trace_callback(None)
+check("vem som har avtalet frågas en gång per avtal", first > 0 and len(qs) == first, (first, len(qs)))
+a = renewals._select(conn, "", ("72",), 12, None)
+renewals.reset()
+check("efter reset räknas det om", renewals._select(conn, "", ("72",), 12, None) is not a)
+check("med samma svar", [x["id"] for x in renewals._select(conn, "", ("72",), 12, None)] == [x["id"] for x in a])
+
 if failures:
     print(f"\n{failures} fall misslyckades")
     sys.exit(1)
