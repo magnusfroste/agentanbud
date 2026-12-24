@@ -158,6 +158,29 @@ check("listan med vem som har avtalet och förbehållet", "**IT-konsulter** — 
       and "Har avtalet: Atea Sverige AB, CGI Sverige AB, Sweco Sverige AB och 1 till." in t and "(uppskattning;" in t, t)
 check("tomt svar förklarar", "Inga ramavtal" in asyncio.run(mcp_server._expected_tenders(conn, {"cpv": "99"}))[0].text)
 
+print("\nSamma köp (verkliga par, december 2026)")
+from app.renewals import _purchase_stems, same_purchase  # noqa: E402
+
+
+def same(a, b, buyer=""):
+    return same_purchase(_purchase_stems(a, buyer), _purchase_stems(b, buyer))
+
+
+for a, b, buyer in (("Ramavtal - Ventilationsarbeten", "Ramavtal ventilationsarbeten 2023", ""),
+                    ("Automationskonsult Gästrike Vatten AB", "Automations konsult", "Gästrike Vatten AB"),
+                    ("Arkitekt- och teknikkonsulter 2027. Brandskyddsdokumentation",
+                     "Arkitekt- och teknikkonsulter 2025, flera teknikområden", ""),
+                    ("Huvudgrossist Livsmedel", "Livsmedel", ""),
+                    ("Färskt kött och chark för matlagning exkl. fågel", "Livsmedel - Färskt kött exklusive fågel", "")):
+    check(f"samma: {a[:40]}", same(a, b, buyer))
+for a, b in (("Ramavtal Tak och plåtarbeten -Luleå", "Ramavtal Byggservice - 0-700 tkr - Luleå"),
+             ("RFI om ersättning av Microsoft Master Data Services", "Agilt Konsultstöd för Microsoft Dynamics CRM"),
+             ("Livsmedel bryggeri", "Livsmedel Mejeri"),
+             ("Ramavtal Byggentreprenader (0-6 miljoner kronor)", "Ramavtal Mark- och anläggningsarbeten (0-1 miljon kronor)"),
+             ("Byggledare Mark Umeå/Robertsfors Norrbotniabanan", "Borås - DIS Byggledare, Väg Allmän, Upprustning Almedal"),
+             ("Entreprenörer - Rörarbeten", "Entreprenörer - Hissarbeten")):
+    check(f"inte samma: {a[:40]}", not same(a, b))
+
 print("\nCache")
 a = renewals._select(conn, "", ("72",), 12, None)
 check("samma urval två gånger räknas en gång", renewals._select(conn, "", ("72",), 12, None) is a)
