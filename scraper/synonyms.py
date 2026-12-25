@@ -25,6 +25,7 @@ import json
 import logging
 import os
 import re
+import time
 from typing import Optional
 
 import httpx
@@ -89,6 +90,37 @@ def ask(client: httpx.Client, cfg: dict, term: str) -> tuple[str, list[str]]:
     return str(data.get("cpv_division") or ""), alts[: learned.MAX_PER_TERM]
 
 
+RETRIES = 3
+RETRY_WAIT_S = 5.0
+
+
+def _kind(exc: Exception) -> str:
+    """'HTTPStatusError 429', 'ReadTimeout': what went wrong, never the key."""
+    code = getattr(getattr(exc, "response", None), "status_code", "")
+    return f"{type(exc).__name__} {code}".strip()
+
+
+def _transient(exc: Exception) -> bool:
+    code = getattr(getattr(exc, "response", None), "status_code", None)
+    if code is not None:
+        return code == 429 or code >= 500
+    return isinstance(exc, (httpx.TimeoutException, httpx.TransportError))
+
+
+def _ask_retrying(client: httpx.Client, cfg: dict, term: str, sleep=time.sleep) -> tuple[str, list[str]]:
+    """ask(), again after a pause when the model is busy (429), down (5xx)
+    or slow. From 21 December 2026 five to eight of ten terms a night
+    failed, and the log said only how many."""
+    for attempt in range(RETRIES):
+        try:
+            return ask(client, cfg, term)
+        except Exception as exc:
+            if attempt == RETRIES - 1 or not _transient(exc):
+                raise
+            sleep(RETRY_WAIT_S * (attempt + 1))
+    raise RuntimeError("unreachable")
+
+
 def _unmet(conn, limit: int) -> list[str]:
     """This week's searches with nothing found, most asked first, skipping
     those already handled — in app/query_terms.py or asked about before."""
@@ -120,14 +152,16 @@ def run(db_path: str, client: Optional[httpx.Client] = None) -> int:
         woke = learned.wake(conn, status)
         terms = _unmet(conn, cfg["per_night"])
         kept = rejected = failed = dormant = 0
+        kinds: dict = {}
         try:
             for term in terms:
                 try:
-                    division, alts = ask(client, cfg, term)
+                    division, alts = _ask_retrying(client, cfg, term)
                 except Exception as exc:
                     # Never the key: only the kind of error and the status code.
-                    code = getattr(getattr(exc, "response", None), "status_code", "")
-                    LOG.warning("synonym model failed for a term: %s %s", type(exc).__name__, code)
+                    kind = _kind(exc)
+                    LOG.warning("synonym model failed for a term: %s", kind)
+                    kinds[kind] = kinds.get(kind, 0) + 1
                     failed += 1
                     continue
                 if not alts:
@@ -147,7 +181,8 @@ def run(db_path: str, client: Optional[httpx.Client] = None) -> int:
         learned.reload(db_path)
         log_sync(conn, SOURCE, "ok" if not failed or kept else "error", kept + woke,
                  f"{len(terms)} sökord, {kept} synonymer {'aktiva' if status == 'active' else 'föreslagna'}, "
-                 f"{dormant} vilande, {rejected} avvisade, {woke} vaknade, {failed} fel mot modellen")
+                 f"{dormant} vilande, {rejected} avvisade, {woke} vaknade, {failed} fel mot modellen"
+                 + (" (" + ", ".join(f"{k} ×{n}" for k, n in sorted(kinds.items())) + ")" if kinds else ""))
         return kept
     finally:
         conn.close()
