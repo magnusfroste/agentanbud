@@ -278,5 +278,28 @@ c.close()
 check("a search already asked about is not asked again", "godspallar" not in asked and "lastpalls" not in asked,
       str(asked))
 
+print("\nA busy model is asked again; the log says what failed")
+calls = []
+
+
+def busy(request):
+    calls.append(1)
+    if len(calls) < 3:
+        return httpx.Response(429, json={"error": "rate limited"})
+    return httpx.Response(200, json={"choices": [{"message": {"content": '{"cpv_division": "30", "alternatives": ["x"]}'}}]})
+
+
+cfg = {"url": "https://llm.invalid/v1/chat/completions", "key": "k", "model": "m"}
+waits = []
+got = synonyms._ask_retrying(httpx.Client(transport=httpx.MockTransport(busy)), cfg, "t", sleep=waits.append)
+check("429 twice, then an answer", got == ("30", ["x"]) and len(calls) == 3 and len(waits) == 2, (got, calls, waits))
+calls.clear()
+try:
+    synonyms._ask_retrying(httpx.Client(transport=httpx.MockTransport(
+        lambda r: (calls.append(1), httpx.Response(401))[1])), cfg, "t", sleep=lambda s: None)
+    check("a wrong key is not retried", False)
+except httpx.HTTPStatusError as exc:
+    check("a wrong key is not retried", len(calls) == 1 and synonyms._kind(exc) == "HTTPStatusError 401")
+
 print("\nOK" if not failures else f"\n{failures} FAILED")
 sys.exit(1 if failures else 0)
