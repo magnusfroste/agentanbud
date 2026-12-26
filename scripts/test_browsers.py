@@ -150,5 +150,57 @@ left = conn.execute("SELECT COUNT(*) FROM browser_js WHERE day = '2000-01-01'").
 conn.close()
 check("marks are pruned with the usage log", left == 0)
 
+print("\nRobot waves")
+from app.ops import rollup_days  # noqa: E402
+WDB = tempfile.mktemp(suffix=".db")
+m.create_app(WDB)
+c = connect(WDB)
+base = datetime(2026, 12, 24, 15, 0, tzinfo=timezone.utc)
+now = base + timedelta(hours=3)
+
+
+def visit(v, at, pages=1, search=False):
+    for p in range(pages):
+        c.execute("INSERT INTO usage_log (channel, action, query, meta, created_at) VALUES "
+                  "('browser', 'view', ?, ?, ?)", (f"/tenders/{p + 1}", f'{{"bot": 0, "v": "{v}"}}',
+                                                    browsers._ts(at + timedelta(seconds=p * 20))))
+    if search:
+        c.execute("INSERT INTO usage_log (channel, action, query, meta, created_at) VALUES "
+                  "('browser', 'search', 'städ', ?, ?)", (f'{{"v": "{v}"}}', browsers._ts(at + timedelta(seconds=30))))
+    browsers.mark(c, v, at + timedelta(seconds=2))
+
+
+visit("early", base - timedelta(hours=1), pages=2)     # someone before it all
+for i in range(60):                                    # the wave: 60 in ten minutes, one page each
+    visit(f"w{i}", base + timedelta(minutes=40, seconds=i * 9))
+for i in range(25):                                    # its ramp: 25 in the ten minutes before
+    visit(f"r{i}", base + timedelta(minutes=30, seconds=i * 20))
+visit("reader", base + timedelta(minutes=42), pages=3)  # a person who read on, in the wave
+visit("searcher", base + timedelta(minutes=43), search=True)
+for i in range(8):                                     # ordinary visitors, an hour later
+    visit(f"p{i}", base + timedelta(minutes=100 + i * 5))
+c.execute("INSERT INTO daily_usage (day, visitors) VALUES ('2026-12-24', 95)")
+c.commit()
+w = browsers.waves(c, now=now)
+check("the wave and its ramp are taken out", w["visitors"] == 85 and w["views"] == 85, w)
+left = {r[0] for r in c.execute("SELECT v FROM browser_js")}
+check("the reader, the searcher and the ordinary visitors stay",
+      left == {"early", "reader", "searcher"} | {f"p{i}" for i in range(8)}, sorted(left))
+check("the wave is remembered", c.execute("SELECT COUNT(*) FROM browser_wave").fetchone()[0] == 85)
+check("counted as crawler views, apart",
+      c.execute("SELECT n FROM daily_counters WHERE kind = 'wave_view'").fetchone()[0] == 85)
+rollup_days(c, w["days"], today="2026-12-26")
+check("the day is rolled up again", c.execute("SELECT visitors FROM daily_usage WHERE day = '2026-12-24'").fetchone()[0] == 11)
+w2 = browsers.waves(c, now=now)
+check("a second pass finds nothing new", w2["visitors"] == 0, w2)
+c2 = tempfile.mktemp(suffix=".db")
+m.create_app(c2)
+cc = connect(c2)
+for i in range(30):
+    browsers.mark(cc, f"q{i}", base + timedelta(minutes=i * 3))
+check("an ordinary busy hour is no wave", browsers.waves(cc, now=now)["visitors"] == 0)
+cc.close()
+c.close()
+
 print("\nOK" if not failures else f"\n{failures} FAILED")
 sys.exit(1 if failures else 0)

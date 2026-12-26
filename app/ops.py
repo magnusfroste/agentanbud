@@ -246,6 +246,9 @@ def install(db_path: str, connect) -> None:
 
     def _loop() -> None:
         last_rollup = 0.0
+        # The first pass looks back over everything usage_log still holds, so
+        # waves from before this existed are taken out too; then two days.
+        wave_days = 30
         while True:
             time.sleep(60)
             try:
@@ -256,6 +259,12 @@ def install(db_path: str, connect) -> None:
                     # are crawlers (app/browsers.py), before the rollup reads them.
                     from app import browsers
                     browsers.reclassify(conn)
+                    # Crawlers that do run the script, from a new address per
+                    # page, arrive as a wave (app/browsers.waves).
+                    w = browsers.waves(conn, lookback_days=wave_days)
+                    wave_days = browsers.WAVE_LOOKBACK_DAYS
+                    if w["days"]:
+                        rollup_days(conn, w["days"])
                     # Days for the growth page: at start, then hourly. Off the
                     # request path: it groups all of usage_log.
                     if time.monotonic() - last_rollup > 3600:
@@ -749,6 +758,23 @@ def rollup_daily(conn, today: Optional[str] = None) -> int:
           r["agent_calls"], json.dumps(r["agent_clients"])) for r in rows])
     conn.commit()
     return len(rows)
+
+
+def rollup_days(conn, days: list[str], today: Optional[str] = None) -> int:
+    """Summarise these finished days again, after their figures changed."""
+    today = today or datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    n = 0
+    for day in sorted(d for d in set(days) if d < today):
+        nxt = (datetime.strptime(day, "%Y-%m-%d") + timedelta(days=1)).strftime("%Y-%m-%d")
+        rows = _day_rows(conn, day, nxt)
+        conn.executemany(
+            "INSERT OR REPLACE INTO daily_usage (day, visitors, human_views, web_searches, api_searches, "
+            "agent_calls, agent_clients) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            [(r["day"], r["visitors"], r["human_views"], r["web_searches"], r["api_searches"],
+              r["agent_calls"], json.dumps(r["agent_clients"])) for r in rows])
+        n += len(rows)
+    conn.commit()
+    return n
 
 
 def _days(first: str, last: str) -> list[str]:

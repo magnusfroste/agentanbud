@@ -95,6 +95,17 @@ def _format_result(content_list) -> dict:
     }
 
 
+def _watch_call(arguments: dict) -> str:
+    """The what_changed call for what this call searches: its buyer, or the
+    industry its CPV code falls in, or the CPV prefix itself."""
+    from app import hubs
+    authority = (arguments.get("authority") or "").strip()
+    cpvs = arguments.get("cpv_prefixes") or arguments.get("cpv") or ""
+    cpv = "".join(ch for ch in str(cpvs[0] if isinstance(cpvs, list) and cpvs else cpvs) if ch.isdigit())
+    sector = next((h.slug for h in hubs.SECTORS if any(cpv.startswith(m) for m in h.match)), None) if cpv else None
+    return conduct.what_changed_call(sector=sector, cpv=cpv or None, authority=authority or None)
+
+
 def _extract_query(name: str, arguments: dict) -> str | None:
     """Pull the human-readable search term out of a tool call, for /analytics."""
     if name == "search_tenders":
@@ -167,6 +178,7 @@ async def _dispatch_tool(name: str, arguments: dict, session_id: str | None = No
         # itself is raised here and answered by the handler with a retry time.
         entry, short = None, None
         ask = f"{name}|{mcp_server.SearchCache.key(arguments or {})}" if name == "search_tenders" else None
+        watch_call = _watch_call(arguments or {})
         try:
             fresh = mcp_shared.data_freshness(conn)
             entry = conduct.LEDGER.record(v, meta.get("_sid"), _extract_query(name, arguments),
@@ -177,7 +189,7 @@ async def _dispatch_tool(name: str, arguments: dict, session_id: str | None = No
                 short = conduct.short_answer(entry, ask, mcp_shared.feed_url(
                     (a.get("query") or "").strip(),
                     "".join(ch for ch in str(a.get("cpv") or "") if ch.isdigit()),
-                    (a.get("authority") or "").strip()), fresh.get("next_update"))
+                    (a.get("authority") or "").strip()), fresh.get("next_update"), watch_call)
         except conduct.Paused:
             raise
         except Exception:
@@ -191,6 +203,9 @@ async def _dispatch_tool(name: str, arguments: dict, session_id: str | None = No
         # freshness note: the answer is never altered, only followed.
         for line in conduct.guidance(entry):
             content = [*content, types.TextContent(type="text", text=line)]
+        tip = conduct.watch_tip(entry, name, watch_call)
+        if tip:
+            content = [*content, types.TextContent(type="text", text=tip)]
         return content
     finally:
         conn.close()

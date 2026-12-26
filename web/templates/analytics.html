@@ -101,6 +101,9 @@
     {%- if kpis.no_js_views %}
     <div class="l muted">varav {{ "{:,}".format(kpis.no_js_views).replace(",", " ") }} från program med en webbläsares namn som inte kör JavaScript</div>
     {%- endif %}
+    {%- if kpis.wave_views %}
+    <div class="l muted">varav {{ "{:,}".format(kpis.wave_views).replace(",", " ") }} i robotvågor: tusentals nya besökare med en sida var på några minuter</div>
+    {%- endif %}
   </div>
 </section>
 
