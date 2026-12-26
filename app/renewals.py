@@ -376,7 +376,8 @@ def _candidates(ted: list, fw: list) -> list[dict]:
 # (December 2026, 138 of 189 "out now" pairs). Place names have the same
 # effect and are caught by the share below, not listed.
 _HOW_STEMS = {"miljon", "kronor", "löpand", "entrep", "teknis", "projek", "avseen", "uppdra", "specia",
-              "servic", "underh", "byggna", "enligt", "utrust", "omtag", "stora", "fastig", "konsul"}
+              "servic", "underh", "byggna", "enligt", "utrust", "omtag", "stora", "fastig", "konsul",
+              "anbuds", "delomr", "konkur", "specif"}
 
 
 def same_purchase(a: frozenset, b: frozenset) -> bool:

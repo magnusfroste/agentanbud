@@ -51,7 +51,9 @@ def add(src, title, buyer, days_ago, cpv=("34144210",), value=None, winners=None
 
 
 # Svalövs kommun: a fire engine two years ago, a tanker now, same supplier.
-old = add("ted_awards", "Släckbil till räddningstjänsten", "Svalövs kommun", 700, winners=["Floby Rescue AB"])
+old = add("ted_awards", "Tankbil räddningstjänsten 2024", "Svalövs kommun", 700, winners=["Floby Rescue AB"])
+# Nearer, the same category and one word in common, but another vehicle.
+add("ted_awards", "Släckbil till räddningstjänsten", "Svalövs kommun", 400, winners=["Brand AB"])
 add("ted_awards", "Tankbil till räddningstjänsten", "Svalövs kommun", 3, value=4.5e6, winners=["FLOBY RESCUE AB"])
 add("ted_awards", "Tankbil till räddningstjänsten", "Svalövs kommun", 2, value=4.5e6,
     winners=["Floby Rescue AB"])                                    # republished: once
@@ -81,7 +83,7 @@ aw = {x["title"]: x for x in s["lists"]["award"]}
 check("each award once, the republished one too", s["totals"]["award"] == 2, s["totals"])
 t = aw.get("Tankbil till räddningstjänsten")
 check("the newest copy is shown", t is not None and t["winners"] == ["Floby Rescue AB"], t)
-check("last time: the fire engine of two years ago", t and t["prev"] and t["prev"]["id"] == old, t and t["prev"])
+check("last time: the tanker of two years ago, not last year's fire engine", t and t["prev"] and t["prev"]["id"] == old, t and t["prev"])
 check("by the same supplier, spellings merged", t and t["same"] is True)
 check("the value in kronor", t and t["value_text"] == "4 miljoner kronor", t and t["value_text"])
 check("a word in common is needed, not only the category", aw["Hydraulslangar"]["prev"] is None)

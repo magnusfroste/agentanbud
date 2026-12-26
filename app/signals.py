@@ -180,22 +180,26 @@ def _award(idx: _Index, x: dict) -> Optional[dict]:
     if not winners:
         return None
     from mcp_shared import canonical_supplier
-    from app.renewals import _purchase_stems
+    from app.renewals import _purchase_stems, same_purchase
     cls = _cls(x["codes"])
     stems = _purchase_stems(x["title"], x["buyer"])
     title = " ".join(x["title"].casefold().split())
     prev = None
     # The buyer's latest award at least PREV_GAP_DAYS earlier (a lot of the
     # same round or a republished correction is not "last time") with the
-    # same main CPV category and a word of the title in common. The category
-    # alone matched hydraulic hoses to a refuse truck and every Trafikverket
-    # construction job to one unrelated tunnel; the shared word makes it the
-    # same kind of purchase: "Tankbil" after "Släckbil till räddningstjänsten".
+    # same main CPV category and a title that names the same purchase
+    # (renewals.same_purchase, the rule for "out again"). The category alone
+    # matched hydraulic hoses to a refuse truck and every Trafikverket job to
+    # one unrelated tunnel; one word in common still matched three in four
+    # (312 of 408, December 2026): "Städtjänster till Luleå tingsrätt" after
+    # "Fönsterputs till Stockholms tingsrätt", a revision after a revision of
+    # another kind. "Skolskjuts Landskrona 2027" after "Skolskjuts Landskrona
+    # 2025-27" stays.
     before = (date.fromisoformat(x["d"]) - timedelta(days=PREV_GAP_DAYS)).isoformat()
     for p in reversed(idx.by_buyer.get(x["key"], []) if cls and stems else []):
         if p["d"] >= before or p["source"] != "ted_awards" or _cls(p["codes"]) != cls:
             continue
-        if not stems & _purchase_stems(p["title"], p["buyer"]):
+        if not same_purchase(stems, _purchase_stems(p["title"], p["buyer"])):
             continue
         if " ".join(p["title"].casefold().split()) == title:
             continue
