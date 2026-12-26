@@ -187,6 +187,24 @@ check("/api/analytics carries automated_calls", r.status_code == 200 and r.json(
 r = c.get("/analytics")
 check("/analytics page shows the automated line", r.status_code == 200 and "automatiserade loopar" in r.text)
 
+print("\n7. Watchers are pointed at what_changed")
+import mcp_http  # noqa: E402
+w = Entry(calls=conduct.WATCH_TIP_AT)
+few = Entry(calls=conduct.WATCH_TIP_AT - 1)
+call = mcp_http._watch_call({"cpv": "72000000"})
+check("a CPV code names its industry", call == 'what_changed(sector="it", days=7)', call)
+check("a buyer is named as the buyer",
+      mcp_http._watch_call({"authority": "Region Skåne", "cpv": "45"}) == 'what_changed(authority="Region Skåne", days=7)')
+check("a CPV outside the industries is kept", mcp_http._watch_call({"cpv_prefixes": ["03"]}) == 'what_changed(cpv="03", days=7)')
+tip = conduct.watch_tip(w, "search_tenders", call)
+check("past the threshold: the tip names the call", tip and call in tip and str(w.calls) in tip, tip)
+check("below it: nothing", conduct.watch_tip(few, "search_tenders", call) is None)
+check("not on what_changed itself", conduct.watch_tip(w, "what_changed", call) is None)
+generic = conduct.watch_tip(w, "search_tenders", mcp_http._watch_call({"query": "städ"}))
+check("a plain search lists the industries", "Branscher:" in generic and "bygg" in generic, generic)
+short = conduct.short_answer(Entry(asks={"a": 9}), "a", "https://x/feed", None, call)
+check("the short answer names it too", short and call in short)
+
 print()
 if failures:
     print(f"❌ {len(failures)} fel:")

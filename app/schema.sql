@@ -195,6 +195,16 @@ CREATE TABLE IF NOT EXISTS browser_js (
     PRIMARY KEY (day, v)
 );
 
+-- Visitor ids moved out of browser_js because they arrived in a robot wave
+-- (app/browsers.waves): kept so a wave is still seen as one when it is looked
+-- at again. Pruned with usage_log.
+CREATE TABLE IF NOT EXISTS browser_wave (
+    day      TEXT NOT NULL,
+    v        TEXT NOT NULL,
+    first_at TEXT NOT NULL,
+    PRIMARY KEY (day, v)
+);
+
 CREATE TABLE IF NOT EXISTS visitor_salt (
     day   TEXT PRIMARY KEY,
     salt  TEXT NOT NULL

@@ -364,6 +364,11 @@ def usage_summary(conn, days: Optional[int] = None, top: int = 15) -> dict:
         "SELECT COALESCE(SUM(n), 0) FROM daily_counters WHERE kind = 'nojs_view'"
         + (" AND day >= DATE('now', ?)" if days else ""), counter_args
     ).fetchone()[0] or 0
+    # And of those, crawlers that ran the script but came as a wave.
+    wave_views = conn.execute(
+        "SELECT COALESCE(SUM(n), 0) FROM daily_counters WHERE kind = 'wave_view'"
+        + (" AND day >= DATE('now', ?)" if days else ""), counter_args
+    ).fetchone()[0] or 0
 
     searches = scalar(REAL_SEARCH)
     # Split by channel. `searches` alone was labelled "Sökningar på webben"
@@ -600,7 +605,7 @@ def usage_summary(conn, days: Optional[int] = None, top: int = 15) -> dict:
         "events_total": events_total,
         "feeds": {"fetches": feed_views, "readers": feed_readers},
         "actions": actions,
-        "visits": {"total": view_total, "human": human_views, "bot": bot_views, "no_js": no_js_views,
+        "visits": {"total": view_total, "human": human_views, "bot": bot_views, "no_js": no_js_views, "wave": wave_views,
                    "human_pct": int(human_views / view_total * 100) if view_total else 0},
         "searches": searches,
         "web_searches": web_searches,
@@ -646,7 +651,9 @@ def format_usage_markdown(s: dict) -> str:
               f"{s['actions'].get('calendar', {}).get('n', 0)} lade sista dagen i kalendern"
               if s.get("actions") else "")
            + (f"; {v['no_js']} av robotbesöken var program med en webbläsares namn som inte kör JavaScript"
-              if v.get("no_js") else "") + ")",
+              if v.get("no_js") else "")
+           + (f"; {v['wave']} kom i robotvågor (tusentals nya besökare med en sida var på några minuter)"
+              if v.get("wave") else "") + ")",
            f"**Sökningar:** {s['searches']} — {s.get('web_searches', 0)} i sökrutan på webbsidan, "
            f"{s.get('api_searches', 0)} via REST-API:t",
            f"**MCP-anslutningar:** {s.get('mcp_connects', 0)}"

@@ -210,8 +210,35 @@ def guidance(e: Optional[Entry], now: Optional[float] = None) -> list[str]:
     return notes
 
 
+WATCH_TIP_AT = 30          # list calls in a day → point at what_changed
+WATCH_TOOLS = ("search_tenders", "match_profile", "deadline_calendar", "get_authority")
+SECTOR_SLUGS = ("it", "bygg", "vvs", "el", "konsult", "vard", "stad", "transport", "livsmedel")
+
+
+def what_changed_call(sector: Optional[str] = None, cpv: Optional[str] = None,
+                      authority: Optional[str] = None) -> str:
+    """The what_changed call that answers what a watcher is asking for."""
+    arg = (f'authority="{authority}"' if authority else f'sector="{sector}"' if sector
+           else f'cpv="{cpv}"' if cpv else 'sector="<bransch>"')
+    return f"what_changed({arg}, days=7)"
+
+
+def watch_tip(e: Optional[Entry], tool: str, call: str) -> Optional[str]:
+    """For a caller re-reading lists all day: one call a week says what is new.
+
+    In December 2026 one caller made 6,800 search_tenders calls in 34 hours,
+    and the tool built for watching (what_changed) was called once. A list
+    asked again shows the same tenders; what a watcher wants is the change."""
+    if e is None or tool not in WATCH_TOOLS or e.calls < WATCH_TIP_AT:
+        return None
+    return (f"_Bevakar du en bransch eller köpare? `{call}` ger det som är nytt sedan förra veckan "
+            f"i ett anrop: tilldelningar och vem som vann förra gången, förhandsannonser, väntade avtal "
+            f"som kommit ut och nya köpare. En fråga i veckan räcker, i stället för {e.calls} sökningar "
+            f"i dag._" + (" _Branscher: " + ", ".join(SECTOR_SLUGS) + " med flera._" if "<bransch>" in call else ""))
+
+
 def short_answer(e: Optional[Entry], ask: Optional[str], feed_url: str,
-                 next_update: Optional[str]) -> Optional[str]:
+                 next_update: Optional[str], watch_call: Optional[str] = None) -> Optional[str]:
     """The reply to an identical search asked past SHORT_ANSWER_AFTER since the
     data last changed — in place of the full result list, which this caller
     already has and which cannot have changed. None means answer in full.
@@ -231,7 +258,9 @@ def short_answer(e: Optional[Entry], ask: Optional[str], feed_url: str,
             f"Bevaka sökningen med RSS i stället för att fråga igen: {feed_url}\n"
             f"Flödet har samma träffar, nyaste först, och uppdateras efter varje hämtning. "
             f"Behöver du listan nu: hämta flödet. En annan sökning, eller samma sökning efter "
-            f"nästa hämtning, besvaras i sin helhet som vanligt.")
+            f"nästa hämtning, besvaras i sin helhet som vanligt."
+            + (f"\n\nVill du veta vad som har ändrats: `{watch_call}` ger det nya sedan förra veckan "
+               f"i ett anrop." if watch_call else ""))
 
 
 def rest_unchanged(e: Optional[Entry], ask: Optional[str], feed_url: str,
