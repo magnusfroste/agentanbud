@@ -2489,9 +2489,40 @@ Detaljsidan återanvänds när listraden är oförändrad. ~3–4 min/körning."
                     if fresh["next_update"]:
                         headers["X-Next-Update"] = fresh["next_update"]
                     return JSONResponse(body, status_code=429, headers=headers)
-            total = conn.execute(
-                f"SELECT COUNT(*) FROM tenders {join_sql} {where_sql}", args
-            ).fetchone()[0]
+            def _query():
+                # Its own connection: the caller that runs it may not be the
+                # one whose connection is open here (app/shared.py).
+                qc = connect(db)
+                try:
+                    n = qc.execute(f"SELECT COUNT(*) FROM tenders {join_sql} {where_sql}", args).fetchone()[0]
+                    found = qc.execute(
+                        f"""
+                        SELECT tenders.id, source_system, source_id, tender_url, title, authority,
+                               cpv_codes, deadline, published_at, value, procedure, region
+                        FROM tenders {join_sql} {where_sql}
+                        {order_sql}
+                        LIMIT ? OFFSET ?
+                        """,
+                        args + [page_size, (page - 1) * page_size],
+                    ).fetchall()
+                    out = []
+                    for r in found:
+                        d = dict(r)
+                        if d.get("cpv_codes"):
+                            try:
+                                d["cpv_codes"] = json.loads(d["cpv_codes"])
+                            except Exception:
+                                d["cpv_codes"] = []
+                        out.append(d)
+                    return n, out
+                finally:
+                    qc.close()
+
+            from app import shared
+            total, items = shared.TENDERS.get(
+                (db, fresh.get("updated_at"), conn.execute("SELECT MAX(id) FROM tenders").fetchone()[0],
+                 source, authority, q, cpv, buyer_type, page, page_size), _query)
+            items = [dict(d) for d in items]
             if page == 1 and searched:
                 # API searches are deliberate calls (agents/scripts) — count as
                 # real usage, so flag bot:0 to survive the analytics filter.
@@ -2506,25 +2537,6 @@ Detaljsidan återanvänds när listraden är oförändrad. ~3–4 min/körning."
                                       # No deadline filter on this route, so the
                                       # visible count IS the unfiltered one.
                                       "results": total, "results_all": total})
-            rows = conn.execute(
-                f"""
-                SELECT tenders.id, source_system, source_id, tender_url, title, authority,
-                       cpv_codes, deadline, published_at, value, procedure, region
-                FROM tenders {join_sql} {where_sql}
-                {order_sql}
-                LIMIT ? OFFSET ?
-                """,
-                args + [page_size, (page - 1) * page_size],
-            ).fetchall()
-            items = []
-            for r in rows:
-                d = dict(r)
-                if d.get("cpv_codes"):
-                    try:
-                        d["cpv_codes"] = json.loads(d["cpv_codes"])
-                    except Exception:
-                        d["cpv_codes"] = []
-                items.append(d)
             # When the data changes next, in the body (what an AI agent reads)
             # and in headers (what a script can check cheaply). See
             # mcp_shared.data_freshness for why.
