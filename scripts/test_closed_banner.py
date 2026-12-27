@@ -40,13 +40,14 @@ rows = [("mercell", "1", "Städning av skolor 2024", "Hallsbergs kommun", "2024-
         ("mercell", "3", "Fönsterputs", "Örebro kommun", "2099-02-01"),
         ("ted_awards", "4", "Städtjänster", "Hallsbergs kommun", None),
         ("mercell", "5", "Lokalvård", "Lindesbergs kommun", "2099-03-01"),
-        ("ted", "6", "Lokalvård", "Lindesbergs kommun, LINDESBERG", "2099-03-01")]
+        ("ted", "6", "Lokalvård", "Lindesbergs kommun, LINDESBERG", "2099-03-01"),
+        ("mercell", "7", "Konstverk till rådhuset", "Ensamma stiftelsen", "2024-03-01")]
 for src, sid, title, buyer, deadline in rows:
     upsert_tender(conn, {"source_system": src, "source_id": sid, "tender_url": "https://example.invalid",
-                         "title": title, "authority": buyer, "cpv_codes": ["90911200"],
+                         "title": title, "authority": buyer, "cpv_codes": ["92311000" if sid == "7" else "90911200"],
                          "deadline": deadline, "published_at": "2024-01-01", "description": "",
                          "value": None, "procedure": None, "contract_type": None, "document_type": None,
-                         "region": "Örebro län", "raw_json": "{}"})
+                         "region": "Gotlands län" if sid == "7" else "Örebro län", "raw_json": "{}"})
 conn.commit()
 ids = {sid: i for i, sid in conn.execute("SELECT id, source_id FROM tenders")}
 related.reset(conn)
@@ -67,14 +68,20 @@ check("one notice on two sources is listed once", top.count(">Lokalvård<") == 1
 check("…not itself", f'href="/tenders/{ids["1"]}"' not in top)
 check("the buyer's open ones", "1 öppna hos Hallsbergs kommun" in top, top[-1200:])
 check("the industry's open ones", "/upphandlingar/bransch/stad" in top and "4 öppna inom Städ" in top, top[-1200:])
-check("watch the buyer", "kalender.ics?authority=Hallsbergs%20kommun" in top)
-check("…once on the page, not again further down", html.count("🔔 Bevaka köparen") == 1)
+check("no watch or browse link in it (never clicked)", 'data-banner="watch"' not in top and 'data-banner="browse"' not in top)
+check("the watch button stays further down, once", html.count("🔔 Bevaka köparen") == 1
+      and "kalender.ics?authority=Hallsbergs%20kommun" in html)
 
 print("An award")
 html = page("4")
 top = html[:html.find("I korthet")]
 check("says it is decided", "Den här upphandlingen är avgjord" in top)
 check("its badge is 'Tilldelad', not 'Öppen'", "🏆 Tilldelad" in html and "✅ Öppen" not in html)
+
+print("Closed, with nothing open like it")
+html = page("7")
+check("no banner, no empty one", "detail-open-now" not in html and "Sök bland alla öppna" not in html)
+check("but the watch button", "🔔 Bevaka köparen" in html)
 
 print("An open notice")
 html = page("2")
@@ -85,8 +92,7 @@ print("Banner links are counted")
 html = page("1")
 banner = html[html.find("detail-open-now"):html.find("I korthet")]
 check("the banner names its tender", f'data-banner-tid="{ids["1"]}"' in banner)
-check("each link says what it is", 'data-banner="similar"' in banner and 'data-banner="buyer"' in banner
-      and 'data-banner="watch"' in banner)
+check("each link says what it is", 'data-banner="similar"' in banner and 'data-banner="buyer"' in banner)
 check("the page script sends it", "data-banner-tid" in c.get("/static/app.js").text)
 for k in ("similar", "buyer", "bogus"):
     r = c.post(f"/api/tenders/{ids['1']}/banner?k={k}", headers=H)

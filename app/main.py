@@ -1455,7 +1455,7 @@ källas villkor gäller originalet; vi är en spegel som pekar vidare.
         finally:
             conn.close()
 
-    BANNER_KINDS = {"similar", "buyer", "county", "sector", "more", "watch", "browse"}
+    BANNER_KINDS = {"similar", "buyer", "county", "sector", "more"}
 
     @app.post("/api/tenders/{tid}/banner", include_in_schema=False)
     def tender_banner_click(tid: int, request: Request, k: str = Query(default="", max_length=16)):
