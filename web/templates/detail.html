@@ -64,7 +64,10 @@
     </div>
   </div>
 
-  {% if closed %}
+  {#- Nothing open to point at: no banner. "Bevaka köparen" and "Sök bland
+      alla" were in it until December 2026 and were not clicked once in 1,000
+      landings; the watch button stays with the others further down. #}
+  {% if closed and (similar or (buyer and buyer.open) or hub_now) %}
   <!-- OPEN NOW: most visitors from search engines land on a closed notice -->
   <div class="detail-open-now" data-banner-tid="{{ t.id }}">
     <p class="open-now-lead"><strong>{% if award %}Den här upphandlingen är avgjord.{% else %}Den här upphandlingen är stängd.{% endif %}</strong>
@@ -81,11 +84,7 @@
       {% if buyer and buyer.open %}<a href="{% if buyer.slug %}/kopare/{{ buyer.slug }}{% else %}/browse?authority={{ watch_q }}{% endif %}" class="btn" data-banner="buyer">{{ buyer.open }} öppna hos {{ buyer.name }}</a>{% endif %}
       {% for h in hub_now %}<a href="{{ h.path }}" class="btn" data-banner="{{ 'county' if h.path.startswith('/upphandlingar/lan/') else 'sector' }}">{{ h.open }} öppna {{ "i" if h.path.startswith("/upphandlingar/lan/") else "inom" }} {{ h.name }}</a>{% endfor %}
       {% if similar|length > 3 %}<a href="#liknande" class="btn ghost" data-banner="more">Fler liknande ({{ similar|length }})</a>{% endif %}
-      {% if watch_q %}<a href="/kalender.ics?authority={{ watch_q }}" class="btn ghost" data-banner="watch" title="Köparens nya upphandlingar i din kalender, utan konto">🔔 Bevaka köparen</a>{% endif %}
     </p>
-    {% if not similar and not (buyer and buyer.open) and not hub_now %}
-    <p class="muted"><a href="/browse" data-banner="browse">Sök bland alla öppna upphandlingar →</a></p>
-    {% endif %}
   </div>
   {% endif %}
 
@@ -106,7 +105,7 @@
       {% if t.deadline and t.days_until is not none and t.days_until >= 0 %}
       <a href="/tenders/{{ t.id }}/kalender.ics" rel="nofollow" class="btn">📅 Lägg sista dagen i kalendern</a>
       {% endif %}
-      {% if watch_q and not closed %}
+      {% if watch_q %}
       <a href="/kalender.ics?authority={{ watch_q }}" class="btn ghost" title="Prenumerera på köparens nya upphandlingar i din kalender">🔔 Bevaka köparen</a>
       {% endif %}
       {% if watch_q %}<a href="/feed.xml?authority={{ watch_q }}" class="btn ghost" title="Köparens nya upphandlingar som RSS">RSS</a>{% endif %}
