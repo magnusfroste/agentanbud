@@ -116,6 +116,7 @@ Base URL är https://www.agentanbud.se
 ## Endpoints
 
 GET /api/tenders?q={nyckelord}&amp;source={ted|mercell|kommersannons|ted_awards|ted_pin|lov}&amp;authority={namn}&amp;cpv={kod}&amp;page={n}
+GET /api/profile?keywords={ord,ord}&amp;cpv={prefix,prefix}&amp;regions={län}   ← många sökningar i ett anrop
   Sök upphandlingar. Paginerat med 25 per sida.
   Parametrar är valfria — bara q ger fulltextsökning.
   source kan vara: ted (EU-tröskel), mercell (svensk marknad), kommersannons (mest kommuner, under tröskel),

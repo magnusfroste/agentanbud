@@ -152,6 +152,7 @@ Alla **läs**-endpoints är öppna — ingen auth, inga tokens.
 | `GET /api/health` | Hälsa + senaste sync |
 | `GET /api/stats` | KPI:er + senaste 20 syncs + top-15 upphandlare |
 | `GET /api/tenders?source=&q=&authority=&cpv=&page=&page_size=` | Paginerad lista, max 200/sida |
+| `GET /api/profile?keywords=a,b&cpv=45231,44162&regions=&limit=` | Hel profil i ett anrop: vilket nyckelord eller CPV-prefix som helst, öppna först (som MCP `match_profile`) |
 | `GET /api/tenders/{id}` | Enskild upphandling (inkl. `raw_json`) |
 | `GET /api/winners?authority=&cpv=&top=` | **Vem brukar vinna?** — leverantörer rankade per köpare/CPV med totalt värde |
 | `GET /api/knowledge?q=&source=` | Kunskapsbas (hållbarhetskriterier + Q&A) |

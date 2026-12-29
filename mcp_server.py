@@ -1868,8 +1868,10 @@ async def _update_post(conn, args: dict) -> list[types.Content]:
     return [types.TextContent(type="text", text=msg)]
 
 
-async def _match_profile(conn, args: dict) -> list[types.Content]:
-    """Match tenders against a profile: keywords (any-match) + CPV prefixes + regions."""
+def profile_rows(conn, args: dict) -> list:
+    """The rows for a profile: any keyword, any CPV prefix, every region,
+    open only by default, soonest deadline first. Shared by match_profile
+    and GET /api/profile."""
     where = []
     params: list = []
 
@@ -1911,7 +1913,13 @@ async def _match_profile(conn, args: dict) -> list[types.Content]:
         """,
         params + [limit],
     ).fetchall()
-    items = [_row_dict(r) for r in rows]
+    return rows
+
+
+async def _match_profile(conn, args: dict) -> list[types.Content]:
+    """Match tenders against a profile: keywords (any-match) + CPV prefixes + regions."""
+    keywords, cpv_prefixes, regions = (args.get(k, []) for k in ("keywords", "cpv_prefixes", "regions"))
+    items = [_row_dict(r) for r in profile_rows(conn, args)]
     if not items:
         profile_str = ", ".join(filter(None, [
             f"keywords={keywords}" if keywords else "",
