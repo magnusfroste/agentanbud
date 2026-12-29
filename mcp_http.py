@@ -203,7 +203,8 @@ async def _dispatch_tool(name: str, arguments: dict, session_id: str | None = No
         # freshness note: the answer is never altered, only followed.
         for line in conduct.guidance(entry):
             content = [*content, types.TextContent(type="text", text=line)]
-        tip = conduct.watch_tip(entry, name, watch_call)
+        n = conduct.fanned_out(entry) if name == "search_tenders" else 0
+        tip = conduct.profile_tip(n, rest=False) if n else conduct.watch_tip(entry, name, watch_call)
         if tip:
             content = [*content, types.TextContent(type="text", text=tip)]
         return content

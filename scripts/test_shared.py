@@ -93,5 +93,26 @@ conn.close()
 check("a new notice is seen at once", c.get("/api/tenders?q=städning").json()["total"] == 4)
 check("other filters, own result", c.get("/api/tenders?q=städning&page_size=1").json()["items"].__len__() == 1)
 
+print("\nA list of searches is one profile")
+from app import conduct  # noqa: E402
+conduct.REST_LEDGER = conduct.Ledger()
+H = {"user-agent": "YolkAgent/0.1", "cf-connecting-ip": "203.0.113.9"}
+last = None
+for i, term in enumerate(["rör", "pvdf", "svets", "pool", "badhus", "plast", "pe", "pp", "pvc", "vvs"]):
+    last = c.get(f"/api/tenders?q={term}", headers=H).json()
+    if i == 8:
+        check("nine different: no hint", "hint" not in last, last.get("hint"))
+check("the tenth in a minute: the hint names /api/profile", "/api/profile" in last.get("hint", ""), last.get("hint"))
+r = c.get("/api/profile?keywords=Städning,fönsterputs&cpv=90911", headers=H)
+check("/api/profile answers", r.status_code == 200 and len(r.json()["items"]) == 4
+      and r.json()["profile"]["cpv_prefixes"] == ["90911"], r.text[:300])
+check("any keyword", c.get("/api/profile?keywords=nyss,ny").json()["items"][0]["title"] == "Städning ny")
+check("nothing given: 400", c.get("/api/profile").status_code == 400)
+e = conduct.Entry()
+for i in range(12):
+    e.recent_asks.append((1000.0 + i, f"a{i}"))
+check("MCP: counted per minute", conduct.fanned_out(e, now=1011.0) == 12 and conduct.fanned_out(e, now=1100.0) == 0)
+check("MCP tip names match_profile", "match_profile(" in conduct.profile_tip(12, rest=False))
+
 print("\nOK" if not failures else f"\n{failures} FAILED")
 sys.exit(1 if failures else 0)

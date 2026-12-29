@@ -538,6 +538,7 @@ Inte för att konkurrera med plattformarna, utan för att hjälpa marknaden fung
 ## REST API (öppet, ingen auth)
 
 - GET {SITE_URL}/api/tenders?q=&source=&authority=&cpv=&page=
+- GET {SITE_URL}/api/profile?keywords=a,b&cpv=45231,44162&regions= (a whole profile in one call)
 - GET {SITE_URL}/api/tenders/{{id}}
 - GET {SITE_URL}/api/winners?authority=&cpv=  — vem brukar vinna
 - GET {SITE_URL}/api/stats
@@ -2469,6 +2470,7 @@ Detaljsidan återanvänds när listraden är oförändrad. ~3–4 min/körning."
             fresh = mcp_shared.data_freshness(conn)
             # Our own deploy smoke test repeats the same filters on every deploy.
             own_monitor = (request.headers.get("user-agent") or "").startswith("agentanbud-smoke")
+            entry = None
             if searched and not own_monitor:
                 # The same search, again, from a caller that already has the
                 # answer and before the data can have changed (app/conduct.py).
@@ -2544,7 +2546,57 @@ Detaljsidan återanvänds när listraden är oförändrad. ~3–4 min/körning."
                 response.headers["X-Data-Updated"] = fresh["updated_at"]
             if fresh["next_update"]:
                 response.headers["X-Next-Update"] = fresh["next_update"]
-            return {"items": items, "page": page, "page_size": page_size, "total": total,
+            out = {"items": items, "page": page, "page_size": page_size, "total": total,
+                   "data_updated": fresh["updated_at"], "next_update": fresh["next_update"]}
+            from app import conduct
+            fan = conduct.fanned_out(entry)
+            if fan:
+                out["hint"] = conduct.profile_tip(fan, rest=True)
+            return out
+        finally:
+            conn.close()
+
+    @app.get("/api/profile")
+    def profile(
+        request: Request,
+        response: Response,
+        keywords: Optional[str] = Query(default=None, description="Comma-separated; any of them (OR), in title or description"),
+        cpv: Optional[str] = Query(default=None, description="Comma-separated CPV prefixes; any of them, e.g. '45231,44162'"),
+        regions: Optional[str] = Query(default=None, description="Comma-separated region names; all of them"),
+        open_only: bool = Query(default=True),
+        limit: int = Query(default=20, ge=1, le=50),
+    ) -> dict:
+        """A whole profile in one call: what a list of /api/tenders searches
+        asks, once. The same rows as the MCP tool match_profile."""
+        def split(v, at_most):
+            return [x.strip() for x in (v or "").split(",") if x.strip()][:at_most]
+        args = {"keywords": split(keywords, 30), "regions": split(regions, 5), "open_only": open_only,
+                "cpv_prefixes": ["".join(ch for ch in c if ch.isdigit()) for c in split(cpv, 30)
+                                 if any(ch.isdigit() for ch in c)], "limit": limit}
+        if not (args["keywords"] or args["cpv_prefixes"] or args["regions"]):
+            raise HTTPException(400, "give keywords, cpv or regions")
+        conn = connect(db)
+        try:
+            import mcp_server
+            rows = mcp_server.profile_rows(conn, args)
+            items = []
+            for r in rows:
+                d = dict(r)
+                try:
+                    d["cpv_codes"] = json.loads(d.get("cpv_codes") or "[]")
+                except Exception:
+                    d["cpv_codes"] = []
+                items.append(d)
+            visitor = visitors.visitor_id(conn, visitors.address_of(request.headers), request.headers.get("user-agent"))
+            _log_usage_safe(conn, "api", "search", query=",".join(args["keywords"] + args["cpv_prefixes"])[:200],
+                            meta={"bot": 0, "v": visitor, "results": len(items), "profile": 1,
+                                  "program": program_name(request.headers.get("user-agent"))})
+            fresh = mcp_shared.data_freshness(conn)
+            if fresh["updated_at"]:
+                response.headers["X-Data-Updated"] = fresh["updated_at"]
+            if fresh["next_update"]:
+                response.headers["X-Next-Update"] = fresh["next_update"]
+            return {"items": items, "profile": {k: v for k, v in args.items() if k != "limit"},
                     "data_updated": fresh["updated_at"], "next_update": fresh["next_update"]}
         finally:
             conn.close()

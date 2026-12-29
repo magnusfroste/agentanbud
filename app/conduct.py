@@ -93,6 +93,7 @@ class Entry:
     asks: Counter = field(default_factory=Counter)      # exact tool+arguments, since data_mark
     data_mark: Optional[str] = None                     # updated_at the counts refer to
     recent: deque = field(default_factory=lambda: deque(maxlen=PAUSE_PER_HOUR + 1))
+    recent_asks: deque = field(default_factory=lambda: deque(maxlen=200))   # (time, ask)
     last_query: Optional[str] = None
 
     def calls_last_hour(self, now: float) -> int:
@@ -152,6 +153,8 @@ class Ledger:
                 e.last_query = q
             if ask and (ask in e.asks or len(e.asks) < 10_000):
                 e.asks[ask] += 1
+            if ask:
+                e.recent_asks.append((now, ask))
             e.recent.append(now)
             return e
 
@@ -235,6 +238,34 @@ def watch_tip(e: Optional[Entry], tool: str, call: str) -> Optional[str]:
             f"i ett anrop: tilldelningar och vem som vann förra gången, förhandsannonser, väntade avtal "
             f"som kommit ut och nya köpare. En fråga i veckan räcker, i stället för {e.calls} sökningar "
             f"i dag._" + (" _Branscher: " + ", ".join(SECTOR_SLUGS) + " med flera._" if "<bransch>" in call else ""))
+
+
+FANOUT_AT = 10          # different searches ...
+FANOUT_WINDOW_S = 60    # ... within this long → one profile call instead
+
+
+def fanned_out(e: Optional[Entry], now: Optional[float] = None) -> int:
+    """How many different searches this caller sent in the last minute, when
+    that is FANOUT_AT or more; else 0. On 28 December 2026 one client sent 30
+    at once (plastic pipe, PVDF, welding, swimming pools and ten CPV codes),
+    each a full search of its own, 3.5 seconds apiece."""
+    if e is None:
+        return 0
+    now = time.time() if now is None else now
+    n = len({a for t, a in e.recent_asks if t >= now - FANOUT_WINDOW_S})
+    return n if n >= FANOUT_AT else 0
+
+
+def profile_tip(n: int, rest: bool) -> str:
+    """Say once that a list of searches is one profile call."""
+    if rest:
+        return (f"{n} olika sökningar på en minut. Skicka hela profilen i ett anrop i stället: "
+                f"GET /api/profile?keywords=rör,PVDF,svetsning&cpv=45231,44162&regions=Skåne — "
+                f"vilket nyckelord som helst, vilken CPV-kod som helst, öppna först. / {n} different "
+                f"searches in a minute: send the whole profile in one call to GET /api/profile.")
+    return (f"_{n} olika sökningar på en minut. `match_profile(keywords=[...], cpv_prefixes=[...], "
+            f"regions=[...])` tar hela profilen i ett anrop: vilket nyckelord som helst, vilken CPV-kod "
+            f"som helst, öppna upphandlingar med närmast sista dag först._")
 
 
 def short_answer(e: Optional[Entry], ask: Optional[str], feed_url: str,
